@@ -9,8 +9,8 @@ the add-on's own folder, where the next update would wipe them.
 The release workflow runs this on a vX.Y.Z tag and attaches the zip to the release
 with github-actions[bot]; by hand, after a build:
 
-    python tools/package_addon.py --version 0.1.6
-    python tools/package_addon.py --version 0.1.6 --dir target/dist
+    python tools/package_addon.py --version 0.1.7
+    python tools/package_addon.py --version 0.1.7 --dir target/dist
 
 It never uploads, tags or pushes on its own.
 """
@@ -74,7 +74,7 @@ def main() -> int:
             "the network: web images shown in notes (Settings > Network & Privacy turns them off), "
             "GitHub sync to a repository you set up, and the update check (off while RustyFiles "
             "runs it, since RustyFiles updates it). "
-            "Version 0.1.6 is the current release."
+            "Version 0.1.7 is the current release."
         ),
         "usage": (
             "Install it and press Open: Atonacht opens on a notes folder in Documents with a Getting "

@@ -87,7 +87,7 @@ The `atonacht-cli` command line tool lets an AI agent (Claude Code, Codex and ot
 |---|---|---|
 | **Windows** (x64) | [atonacht-0.1.5-windows-x64-setup.exe](https://github.com/pham-noah/atonacht-revival/releases/download/v0.1.5/atonacht-0.1.5-windows-x64-setup.exe) | Windows 10 version 1809 or later |
 | **Android** (arm64) | [atonacht-0.1.5-android-arm64.apk](https://github.com/pham-noah/atonacht-revival/releases/download/v0.1.5/atonacht-0.1.5-android-arm64.apk) | Android 10 (API 29) or later; sideload |
-| **RustyFiles add-on** | [atonacht-0.1.6-x64.zip](https://github.com/pham-noah/atonacht-revival/releases/download/v0.1.6/atonacht-0.1.6-x64.zip) | Install from RustyFiles' add-on list |
+| **RustyFiles add-on** | [atonacht-0.1.7-x64.zip](https://github.com/pham-noah/atonacht-revival/releases/download/v0.1.7/atonacht-0.1.7-x64.zip) | Install from RustyFiles' add-on list |
 
 - **Windows**: run the installer. By default it installs for the current user only, and uninstalling never deletes your notes. If SmartScreen appears on first launch, click **More info → Run anyway**.
 - **Android**: copy the APK to the device and open it; Android asks you to allow installs from this source.
@@ -150,6 +150,7 @@ See the [contributor graph](https://github.com/pham-noah/atonacht-revival/graphs
 
 ## Recent updates
 
+- **0.1.7** (Dec 27): page transitions in RustyFiles' WinUI style (Appearance › Page transitions); a quieter sidebar with Calendar and Board inside Tasks as tabs; the Tasks list, calendar and board tidied; daily notes start with an italic date line and a checkbox prompt.
 - **0.1.6** (Dec 25): RustyFiles add-on: starts from RustyFiles' add-on list and follows its `look.json`, theme, colours, accent, font, text size and window material (HyperGlass and its `glass.surface` wash included). RustyFiles updates it, and `--uninstall` clears the Start with Windows entry.
 - **0.1.5** (Dec 19): upstream 0.2.13 merged; a library can be locked read-only; a folder exports as a `.zip`; the CLI gains window control; hosted cloud sync, accounts, usage stats, crash sending, the iOS and Web builds and the one-time importers are gone, and the interface is English only.
 - **0.1.4** (Dec 16): upstream 0.2.12 merged; build and CI fixes; sign in to GitHub for sync instead of pasting a token.

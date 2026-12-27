@@ -63,3 +63,11 @@ at: 2026-12-25
 approve: version-bump 0.1.6
 by: pham-noah
 at: 2026-12-25
+
+approve: refs/tags/v0.1.7
+by: pham-noah
+at: 2026-12-27
+
+approve: version-bump 0.1.7
+by: pham-noah
+at: 2026-12-27
