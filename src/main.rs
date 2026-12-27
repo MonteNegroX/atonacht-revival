@@ -179,7 +179,7 @@ fn set_app_icon() {
         return;
     };
     unsafe {
-        // A bundle with its own icon keeps it (the preview's has a dev ribbon);
+        // A bundle with its own icon keeps it (a preview build's bundle carries its own);
         // only a bare binary (`cargo run`) borrows the app icon.
         let bundle: *mut Object = msg_send![class!(NSBundle), mainBundle];
         let key: *mut Object =
