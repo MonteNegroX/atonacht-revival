@@ -903,6 +903,8 @@ impl Workspace {
         if self.tabs.front() == tab {
             return true;
         }
+        // Page transition: bringing another tab forward is a page switch, the way RustyFiles slides one.
+        self.nav_pending = Some(crate::nav_anim::NavTransition::BottomToTop);
         if !self.save_before(cx, move |w, window, cx| {
             w.activate_tab(tab, window, cx);
         }) {

@@ -711,6 +711,11 @@ pub struct Workspace {
     pub(crate) file_history: crate::file_history::FileHistory,
     /// 前往 › 后退 / 前进.
     pub(crate) nav: crate::nav_history::NavHistory,
+    /// Page transitions: the transition the next render of this page starts (`nav_anim.rs`), set
+    /// by the move that made it. `None` is a hard cut.
+    pub(crate) nav_pending: Option<crate::nav_anim::NavTransition>,
+    /// The animation key of the last page transition started.
+    pub(crate) nav_serial: u64,
     /// Last-frame bounds of each row's "…" button, to hang its menu from.
     pub more_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     #[allow(dead_code)]
@@ -1236,6 +1241,8 @@ impl Workspace {
                 )
             }),
             quick_note: quick,
+            nav_pending: None,
+            nav_serial: 0,
             tasks: None,
             open_conflict: None,
             frame,
@@ -1882,8 +1889,12 @@ impl Workspace {
             return self.open_folder(id, window, cx);
         }
         if self.view != View::Doc {
+            self.nav_pending = crate::nav_anim::classify_views(self.view, View::Doc);
             self.view = View::Doc;
             cx.notify();
+        } else if self.current.as_deref() != Some(id) {
+            // Page transition: another note is a page turn, same as switching tabs in RustyFiles.
+            self.nav_pending = Some(crate::nav_anim::NavTransition::BottomToTop);
         }
         if self.current.as_deref() == Some(id) {
             return true;
@@ -2660,6 +2671,10 @@ impl Workspace {
     pub fn show_view(&mut self, view: View, cx: &mut Context<Self>) {
         self.cancel_shortcut_recording(cx);
         self.close_history(cx);
+        // Page transition: a view coming up rises from below; opening and leaving notes is `try_open`/`open_folder`.
+        if view != self.view {
+            self.nav_pending = crate::nav_anim::classify_views(self.view, view);
+        }
         // 阅读位置: leaving the document with ⌘H or 回收站 also counts.
         if view != View::Doc {
             self.remember_scroll(cx)
@@ -4321,6 +4336,50 @@ impl Workspace {
             Theme::bg_body()
         }
     }
+
+    /// Page transitions (`nav_anim.rs`): a pending move becomes a WinUI slide and fade around the
+    /// page. No pending move, Appearance › Animation on Low, Page transitions on Off, or reduced motion in
+    /// the OS: the page goes straight through, exactly as before.
+    fn start_nav(&mut self, main: AnyElement) -> AnyElement {
+        let Some(kind) = self.nav_pending.take() else {
+            return main;
+        };
+        if crate::reduce_motion::on() {
+            return main;
+        }
+        let Some(kind) = crate::settings::page_transitions().resolve(Some(kind)) else {
+            return main;
+        };
+        self.nav_serial = self.nav_serial.wrapping_add(1);
+        let serial = self.nav_serial;
+        let ms = kind.duration_ms();
+        div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("nav-page")
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .child(main)
+                    .with_animation(
+                        ("atonacht-nav", serial),
+                        Animation::new(Duration::from_millis(ms)).with_easing(|t| t),
+                        move |el, t| {
+                            let f = crate::nav_anim::frame(kind, t);
+                            el.left(px(f.dx)).top(px(f.dy)).opacity(f.opacity)
+                        },
+                    ),
+            )
+            .into_any_element()
+    }
 }
 
 impl Render for Workspace {
@@ -4577,6 +4636,7 @@ impl Render for Workspace {
         let tiled = !drawer && !self.focus_mode.on();
         let behind = self.begin_panes(tiled, window, cx);
         let main = self.render_main(window, cx);
+        let main = self.start_nav(main);
         let main = self.end_panes(main, behind, window, cx);
         let move_dlg = self.render_move_dialog(cx);
         let export_md = self.render_export_md(cx);

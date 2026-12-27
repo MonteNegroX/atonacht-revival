@@ -490,10 +490,14 @@ impl Workspace {
             };
         let some = self.batch.as_ref().is_some_and(|b| !b.is_empty());
         // 设置; in 设置 the same row reads 返回 (`settings.rs`), so one spot toggles.
+        // Sidebar B: Daily note and Tasks only under the notes — Calendar and Board are tabs inside Tasks now, and a
+        // hairline parts these rows from the folder tree so they stop reading as more notes.
         let footer = div()
             .flex_none()
             .flex()
             .flex_col()
+            .border_t(px(1.))
+            .border_color(Theme::line_divider())
             // also a phone's drawer, over who is signed in: one tap to 设置 rather than two through the menu (#624)
             .when(self.batch.is_none(), |d| {
                 d.child(footer_slot(
@@ -506,25 +510,13 @@ impl Workspace {
                     .on_click(cx.listener(|w, _, window, cx| w.open_daily_note(window, cx))),
                 ))
                 .child(footer_slot(
-                    // 任务 / 日历 / 看板: one dataset, three views of it.
+                    // Tasks: one dataset, three views of it (List / Calendar / Board) — the hub's tabs sit in its header.
                     footer_row(
                         "ft-tasks",
                         "list-todo",
                         crate::settings::tr("任务", "Tasks"),
                     )
                     .on_click(cx.listener(|w, _, _, cx| w.show_view(View::Tasks, cx))),
-                ))
-                .child(footer_slot(
-                    footer_row(
-                        "ft-calendar",
-                        "ft-date",
-                        crate::settings::tr("日历", "Calendar"),
-                    )
-                    .on_click(cx.listener(|w, _, _, cx| w.show_view(View::Calendar, cx))),
-                ))
-                .child(footer_slot(
-                    footer_row("ft-board", "board", crate::settings::tr("看板", "Board"))
-                        .on_click(cx.listener(|w, _, _, cx| w.show_view(View::Board, cx))),
                 ))
                 .child(footer_slot(
                     footer_row(

@@ -392,10 +392,14 @@ impl Groups {
 }
 
 /// Open tasks in five buckets, each in due order. `today` is passed in because
-/// the caller owns the clock.
+/// the caller owns the clock. An empty box (`- [ ] `) is a prompt to type after,
+/// not a task, so it lands in no bucket.
 pub fn group(tasks: &[Task], today: Date) -> Groups {
     let week_end = today.add_days(6);
-    let mut open: Vec<&Task> = tasks.iter().filter(|t| !t.done).collect();
+    let mut open: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| !t.done && !t.title.trim().is_empty())
+        .collect();
     // Undated tasks sort after every dated one, the way an empty `@due` would.
     open.sort_by_key(|t| t.due.clone().unwrap_or_else(|| "9".to_string()));
     let mut g = Groups::default();
@@ -420,6 +424,14 @@ mod tests {
     use crate::dates::Date;
 
     const NOTE: &str = "# Plan\n\n- [ ] Water the plants @due(2026-11-06) @repeat(weekly) !high #home [[Garden]]\n- [x] Pay rent @done(2026-11-01)\n\n## Later\n\n- [ ] Read the brief\n";
+
+    #[test]
+    fn an_empty_checkbox_is_a_prompt_not_a_task() {
+        let tasks = parse_tasks("a.md", "## Plan\n\n- [ ] \n- [ ] Real\n");
+        let g = group(&tasks, Date::new(2026, 12, 9));
+        assert_eq!(g.open(), 1);
+        assert_eq!(g.no_date[0].title, "Real");
+    }
 
     #[test]
     fn a_line_is_a_task_and_its_attributes_come_out_of_the_title() {

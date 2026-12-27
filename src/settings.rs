@@ -29,6 +29,8 @@ use std::sync::{Arc, LazyLock, RwLock};
 static FEISHU: AtomicBool = AtomicBool::new(false);
 static LANG: AtomicU8 = AtomicU8::new(Lang::En as u8);
 static MOTION_HIGH: AtomicBool = AtomicBool::new(false);
+/// Settings › Appearance › Page transitions, as a `PageAnimPref` index (`nav_anim::PageAnimPref::index`).
+static PAGE_ANIM: AtomicU8 = AtomicU8::new(1);
 static SMOOTH_CARET: AtomicBool = AtomicBool::new(false);
 static TYPEWRITER: AtomicBool = AtomicBool::new(false);
 static DOC_INFO: AtomicBool = AtomicBool::new(false);
@@ -80,6 +82,14 @@ pub fn english() -> bool {
 /// 外观 › 动画 is 丰富: folding, the selection and hover animate too (else they answer at once).
 pub fn motion_high() -> bool {
     MOTION_HIGH.load(Ordering::Relaxed)
+}
+/// Settings › Appearance › Page transitions: which way a page slides in (`nav_anim.rs`). Off while Animation is Low, so
+/// keeps every switch a hard cut and the row can only be felt out at High.
+pub fn page_transitions() -> crate::nav_anim::PageAnimPref {
+    if !motion_high() {
+        return crate::nav_anim::PageAnimPref::Off;
+    }
+    crate::nav_anim::PageAnimPref::from_index(PAGE_ANIM.load(Ordering::Relaxed) as usize)
 }
 /// 编辑 › 平滑光标 is on, and the system doesn't ask for less motion.
 pub fn smooth_caret() -> bool {
@@ -241,6 +251,10 @@ pub struct Preferences {
     pub tray_hinted: bool,
     /// 动画: "high" animates folding, the selection and hover; empty keeps them instant.
     pub motion: String,
+    /// Page transitions: "auto" for the move's own direction (WinUI), "btt"/"ttb"/"rtl"/"ltr" to fix one
+    /// way, empty for Off (`nav_anim::PageAnimPref`). Only felt while Animation is High.
+    #[serde(default = "default_page_transitions")]
+    pub page_transitions: String,
     /// 快捷新建 (⌘N) 的默认类型: "doc", "markdown", or empty to repeat the last one.
     pub new_default: String,
     /// The type last created from the 新建 menu: "doc" or "markdown" (empty before any).
@@ -561,6 +575,11 @@ fn system_lang() -> Lang {
         .unwrap_or(Lang::En)
 }
 
+/// Page transitions starts on Auto: nothing is felt until Animation is set to High, then every switch slides.
+fn default_page_transitions() -> String {
+    "auto".into()
+}
+
 impl Default for Preferences {
     fn default() -> Self {
         let lang = system_lang();
@@ -579,6 +598,7 @@ impl Default for Preferences {
             close_to_tray: true,
             tray_hinted: false,
             motion: String::new(),
+            page_transitions: default_page_transitions(),
             new_default: String::new(),
             last_new: String::new(),
             search_engine: String::new(),
@@ -785,6 +805,10 @@ fn apply(p: Preferences) {
     crate::home_shortcuts::install();
     crate::model::set_untitled(translate(crate::model::UNTITLED, p.lang()));
     MOTION_HIGH.store(p.motion == "high", Ordering::Relaxed);
+    PAGE_ANIM.store(
+        crate::nav_anim::PageAnimPref::parse(&p.page_transitions).index() as u8,
+        Ordering::Relaxed,
+    );
     SMOOTH_CARET.store(p.smooth_caret, Ordering::Relaxed);
     TYPEWRITER.store(p.typewriter, Ordering::Relaxed);
     fdl_core::model::set_code_wrap(p.code_wrap);
@@ -2826,7 +2850,7 @@ impl Workspace {
         if self.view != View::Settings
             || !matches!(
                 self.settings_page,
-                Page::General | Page::Editing | Page::Sync
+                Page::General | Page::Editing | Page::Sync | Page::Appearance
             )
         {
             return None;
@@ -4013,6 +4037,16 @@ impl Workspace {
                     .when(!phone && self.tabs.corner.get(), |d| {
                         d.pl(px(theme::traffic_lights_w()))
                             .child(self.header_navigation(cx))
+                    })
+                    // Page title: the same band the Tasks, Calendar and Board pages use, 15 px semibold.
+                    .when(!phone, |d| {
+                        d.child(
+                            div()
+                                .pl(px(16.))
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
                     }),
             )
             .child(
@@ -4045,34 +4079,16 @@ impl Workspace {
                                     .max_w(px(COLUMN_W))
                                     .flex()
                                     .flex_col()
-                                    .gap(px(28.))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(16.))
-                                            .child(
-                                                div()
-                                                    .flex_1()
-                                                    .min_w_0()
-                                                    .flex()
-                                                    .items_center()
-                                                    .gap(px(4.))
-                                                    .child(
-                                                        div()
-                                                            .flex_1()
-                                                            .min_w_0()
-                                                            .px(px(4.))
-                                                            .text_size(px(22.))
-                                                            .line_height(px(28.))
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .child(title),
-                                                    ),
-                                            )
-                                            .when(page == Page::Shortcuts, |d| {
-                                                d.child(self.shortcut_actions(cx))
-                                            }),
-                                    )
+                                    .pt(px(20.))
+                                    .gap(px(24.))
+                                    .when(page == Page::Shortcuts, |d| {
+                                        d.child(
+                                            div()
+                                                .flex()
+                                                .justify_end()
+                                                .child(self.shortcut_actions(cx)),
+                                        )
+                                    })
                                     .child(body),
                             ),
                     ),
@@ -4827,9 +4843,16 @@ impl Workspace {
                         segmented("appearance", &[tr("跟随系统", "System"), tr("浅色", "Light"), tr("深色", "Dark")], at,
                             |w, i, cx| w.set_pref(|p| p.appearance = ["", "light", "dark"][i].into(), cx), cx)
                     }).into_any_element()),
-                    Some(row(tr("动画", "Animation"), Some(tr("克制：切换即时，只有拖拽带动画。丰富：侧栏开合、展开收起、选中和悬停也带动画。", "Low: switching is instant, only dragging animates. High: showing the sidebar, folding, selection and hover animate too.").into()),
+                    Some(row(tr("动画", "Animation"), Some(tr("克制：切换即时，只有拖拽带动画。丰富：侧栏开合、展开收起、选中和悬停也带动画，页面切换也会滑入。", "Low: switching is instant, only dragging animates. High: showing the sidebar, folding, selection and hover animate too, and pages slide in.").into()),
                         segmented("motion", &[tr("克制", "Low"), tr("丰富", "High")], usize::from(prefs().motion == "high"),
                             |w, i, cx| w.set_pref(|p| p.motion = ["", "high"][i].into(), cx), cx)).into_any_element()),
+                    // Page transitions: the WinUI slide between pages (`nav_anim.rs`); RustyFiles' folder-animation
+                    // switch, one row down from Animation the way it is there. Off at Low, see `page_transitions()`.
+                    Some(row(tr("页面切换", "Page transitions"), Some(tr("页面出现的方式：打开笔记从右滑入、返回反向滑出，换视图时从下方升起。WinUI 曲线；需要把“动画”设为“丰富”。", "How a page arrives: notes slide in from the right and back out the other way, view switches rise from the bottom. WinUI's curve; needs Animation set to High.").into()),
+                        self.select("page-transitions",
+                            vec![tr("关闭", "Off"), tr("自动（WinUI）", "Auto (WinUI)"), tr("从下到上", "Up from below"), tr("从上到下", "Down from above"), tr("从右到左", "From the right"), tr("从左到右", "From the left")],
+                            crate::nav_anim::PageAnimPref::parse(&prefs().page_transitions).index(),
+                            |w, i, cx| w.set_pref(|p| p.page_transitions = crate::nav_anim::PageAnimPref::from_index(i).key().into(), cx), cx)).into_any_element()),
                     // 表情样式: Fluent Emoji's pictures, the same on every desktop, or the system's
                     crate::emoji_style::available().then(|| row(tr("表情样式", "Emoji style"), Some(tr("Fluent：最常用的表情在 macOS、Windows 和 Linux 上画得一样，其余仍用系统的。", "Fluent: the most used emoji look the same on macOS, Windows and Linux; the rest stay the system's.").into()),
                         segmented("emoji-style", &["Fluent", tr("系统", "System")], usize::from(prefs().emoji_style == "system"),

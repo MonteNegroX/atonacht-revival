@@ -26,11 +26,16 @@ pub fn date_of(name: &str) -> Option<Date> {
 
 /// The built-in body, used when the vault has no `Templates/Daily note.md`.
 ///
-/// The heading mirrors the date. There is no second title above it: the file
-/// name already says the day, and repeating it in the document doubles every
-/// first line in the note list.
+/// The first line is the date as a quiet italic line, not a heading: the file
+/// name already says the day, and a heading the size of the document title put
+/// four heavy lines at the top of every note. Under `## Plan` sits an empty
+/// checkbox — a prompt to type after, which `tasks::group` does not count as a
+/// task while it has no text.
 pub fn body(date: Date) -> String {
-    format!("# {}\n\n## Plan\n\n## Notes\n\n## Done\n", date.long())
+    format!(
+        "*{}*\n\n## Plan\n\n- [ ] \n\n## Notes\n\n## Done\n",
+        date.long()
+    )
 }
 
 /// Substitute the three tokens a daily template may use. Anything else that
@@ -79,13 +84,19 @@ mod tests {
     #[test]
     fn the_built_in_body_is_the_day_and_three_sections() {
         let body = body(day(2026, 12, 9));
-        assert_eq!(body.lines().next().unwrap(), "# Wednesday, 9 December");
-        assert!(body.contains("\n## Plan\n"));
+        assert_eq!(body.lines().next().unwrap(), "*Wednesday, 9 December*");
+        assert!(body.contains("\n## Plan\n\n- [ ] \n"));
         assert!(body.contains("\n## Notes\n"));
         assert!(body.contains("\n## Done\n"));
         assert!(body.ends_with('\n'));
-        // No document title above the heading: the file name is the title.
-        assert_eq!(body.lines().filter(|l| l.starts_with("# ")).count(), 1);
+        // A quiet date line, no heading above the sections: the file name is the title.
+        assert_eq!(body.lines().filter(|l| l.starts_with('#')).count(), 3);
+        assert_eq!(body.lines().filter(|l| l.starts_with("# ")).count(), 0);
+        // The empty checkbox is a prompt: nothing for the task list to pick up.
+        let prompts = crate::tasks::parse_tasks("Daily notes/2026-12-09.md", &body);
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0].title, "");
+        assert_eq!(crate::tasks::group(&prompts, day(2026, 12, 9)).open(), 0);
     }
 
     #[test]

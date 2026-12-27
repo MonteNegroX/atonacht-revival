@@ -409,6 +409,13 @@ impl Workspace {
             let _s = crate::devtools::span("manual-order");
             self.prepare_manual_order(false, cx);
         }
+        // Page transition: back out of a note slides left to right; another folder rises from below.
+        if self.view != View::Folder || self.folder_current.as_deref() != Some(id) {
+            self.nav_pending = match self.view {
+                View::Folder => Some(crate::nav_anim::NavTransition::BottomToTop),
+                v => crate::nav_anim::classify_views(v, View::Folder),
+            };
+        }
         self.folder_current = Some(id.to_string());
         self.view = View::Folder;
         self.row_menu = None;
