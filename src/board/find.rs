@@ -314,14 +314,19 @@ pub(crate) fn panel(
         .child(div().flex_1().min_w_0().child(s.field.clone()));
     let n = s.items.len();
     let count = if n > 0 {
-        let results = if n == 1 && crate::settings::lang() == crate::settings::Lang::En {
-            "result"
-        } else {
-            tr("个结果", "results")
-        };
-        let text = match s.focus {
-            Some(f) if f > -1 => format!("{} / {n} {results}", f + 1),
-            _ => format!("{n} {results}"),
+        let text = match (crate::settings::lang(), s.focus) {
+            (crate::settings::Lang::Ko, Some(f)) if f > -1 => {
+                format!("{} / {n}개 결과", f + 1)
+            }
+            (crate::settings::Lang::Ko, _) => format!("{n}개 결과"),
+            (_, Some(f)) if f > -1 => {
+                let results = if n == 1 { "result" } else { "results" };
+                format!("{} / {n} {results}", f + 1)
+            }
+            (_, _) => {
+                let results = if n == 1 { "result" } else { "results" };
+                format!("{n} {results}")
+            }
         };
         let nav = |id: &'static str, icon: &'static str, fwd: bool| {
             Button::ghost(id)

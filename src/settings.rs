@@ -52,20 +52,22 @@ pub fn feishu() -> bool {
 pub(crate) fn set_base(feishu: bool) {
     FEISHU.store(feishu, Ordering::Relaxed);
 }
-/// 界面语言. English only: the other languages' tables were removed
-/// (2026-12-16), so `tr` always takes its English arm. The variants below
-/// the old `ALL` order are gone; a saved preference index past 0 falls
-/// back to English in `lang()`.
+/// 界面语言: English (`en`) and Korean (`ko`).
+/// A saved preference index outside `ALL` falls back to English in `lang()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
     En,
+    Ko,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 1] = [Lang::En];
+    pub const ALL: [Lang; 2] = [Lang::En, Lang::Ko];
     /// The `language` preference value.
     pub fn code(self) -> &'static str {
-        "en"
+        match self {
+            Lang::En => "en",
+            Lang::Ko => "ko",
+        }
     }
 }
 
@@ -75,9 +77,9 @@ pub fn lang() -> Lang {
         .copied()
         .unwrap_or(Lang::En)
 }
-/// The interface is English only now.
+/// Whether the active interface language is English.
 pub fn english() -> bool {
-    true
+    lang() == Lang::En
 }
 /// 外观 › 动画 is 丰富: folding, the selection and hover animate too (else they answer at once).
 pub fn motion_high() -> bool {
@@ -142,8 +144,11 @@ pub fn paragraph_focus() -> bool {
 pub fn insert_tiles() -> bool {
     INSERT_TILES.load(Ordering::Relaxed)
 }
-pub fn tr(_zh: &'static str, en: &'static str) -> &'static str {
-    en
+pub fn tr(zh: &'static str, en: &'static str) -> &'static str {
+    match lang() {
+        Lang::En => en,
+        l => crate::l10n::lookup(l, zh).unwrap_or(en),
+    }
 }
 /// `localized_format!` for a given language: `zh` / `en` build the two
 /// originals; other languages refill their translation of `template`.
@@ -153,8 +158,12 @@ pub fn localized(
     zh: impl FnOnce() -> String,
     en: impl FnOnce() -> String,
 ) -> String {
-    let _ = (lang, template, zh);
-    en()
+    match lang {
+        Lang::En => en(),
+        l => crate::l10n::lookup(l, template)
+            .and_then(|translated| crate::l10n::format_template(template, &zh(), translated))
+            .unwrap_or_else(en),
+    }
 }
 
 /// Browsers 打开链接 can offer, by the name `open -a` takes. Only the ones
@@ -563,16 +572,13 @@ pub fn migrate_ask_due() -> bool {
 }
 
 /// Map a BCP 47 / POSIX locale tag to a supported interface language.
-/// English is the only interface language now.
-fn lang_for_locale(_locale: &str) -> Option<Lang> {
-    None
+fn lang_for_locale(locale: &str) -> Option<Lang> {
+    crate::l10n::parse_locale(locale)
 }
 
 /// Pick the first supported system language; saved preferences still win.
 fn system_lang() -> Lang {
-    sys_locale::get_locales()
-        .find_map(|l| lang_for_locale(&l))
-        .unwrap_or(Lang::En)
+    crate::l10n::system_lang()
 }
 
 /// Page transitions starts on Auto: nothing is felt until Animation is set to High, then every switch slides.
@@ -582,12 +588,11 @@ fn default_page_transitions() -> String {
 
 impl Default for Preferences {
     fn default() -> Self {
-        let lang = system_lang();
         Preferences {
             theme: String::new(),
             feishu: true,
             english: true,
-            language: lang.code().into(),
+            language: String::new(),
             remote_images: true,
             quick_hotkey: true,
             auto_update: true,
@@ -690,12 +695,56 @@ impl Preferences {
         }
     }
     pub fn lang(&self) -> Lang {
-        Lang::En
+        let raw = self.language.trim();
+        if raw.is_empty()
+            || raw.eq_ignore_ascii_case("system")
+            || raw.eq_ignore_ascii_case("auto")
+        {
+            return system_lang();
+        }
+        lang_for_locale(raw).unwrap_or(Lang::En)
     }
-    pub fn set_lang(&mut self, _lang: Lang) {
-        self.language = "en".into();
+    pub fn set_lang(&mut self, lang: Lang) {
+        self.language = lang.code().into();
+        // Kept true (not Chinese) so older builds and the CLI do not misread non-English as zh.
         self.english = true;
     }
+    /// Sets the stored language preference: `""` (System), `"en"` (English), or `"ko"` (Korean).
+    pub fn set_lang_pref(&mut self, pref: &str) {
+        self.language = pref.into();
+        self.english = true;
+    }
+}
+
+/// Resolve the active interface language: `look.json` / `--lang` overrides the saved preference.
+fn effective_lang(p: &Preferences) -> Lang {
+    #[cfg(not(test))]
+    if let Some(raw) = crate::addon_look::language() {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("system") || trimmed.eq_ignore_ascii_case("auto") {
+            return system_lang();
+        }
+        return lang_for_locale(trimmed).unwrap_or(Lang::En);
+    }
+    p.lang()
+}
+
+fn apply_lang(active_lang: Lang) {
+    LANG.store(active_lang as u8, Ordering::Relaxed);
+    // Names sort as the Finder lists them in this language (가나다 in 한국어…).
+    if fdl_core::natural::collation() != fdl_core::natural::Collation::of(active_lang.code()) {
+        fdl_core::natural::set_language(active_lang.code());
+        crate::folder_page::names_resorted();
+    }
+    // The Home Screen's long-press items, in this language (`home_shortcuts`; nothing off a phone).
+    crate::home_shortcuts::install();
+    crate::model::set_untitled(translate(crate::model::UNTITLED, active_lang));
+}
+
+/// Re-evaluate the active interface language after `addon_look` initializes or hot-reloads.
+pub(crate) fn sync_language() {
+    let p = prefs();
+    apply_lang(effective_lang(&p));
 }
 
 fn path() -> std::path::PathBuf {
@@ -784,26 +833,19 @@ static THEMES_DIR: std::sync::Mutex<std::path::PathBuf> =
 
 fn apply(p: Preferences) {
     FEISHU.store(p.feishu, Ordering::Relaxed);
-    LANG.store(p.lang() as u8, Ordering::Relaxed);
-    // Names sort as the Finder lists them in this language (拼音 in 简体中文…).
-    if fdl_core::natural::collation() != fdl_core::natural::Collation::of(p.lang().code()) {
-        fdl_core::natural::set_language(p.lang().code());
-        crate::folder_page::names_resorted();
-    }
+    let active_lang = effective_lang(&p);
+    apply_lang(active_lang);
     // On the web a language's strings are a file of their own, here before the window opens and
     // before Settings switches (`pick_lang`); should one come up otherwise, it draws again once it's here.
     #[cfg(target_family = "wasm")]
-    if !crate::l10n::ready(p.lang()) {
-        let l = p.lang();
+    if !crate::l10n::ready(active_lang) {
+        let l = active_lang;
         wasm_bindgen_futures::spawn_local(async move {
             if crate::l10n::load(l).await && lang() == l {
                 apply(prefs());
             }
         });
     }
-    // The Home Screen's long-press items, in this language (`home_shortcuts`; nothing off a phone).
-    crate::home_shortcuts::install();
-    crate::model::set_untitled(translate(crate::model::UNTITLED, p.lang()));
     MOTION_HIGH.store(p.motion == "high", Ordering::Relaxed);
     PAGE_ANIM.store(
         crate::nav_anim::PageAnimPref::parse(&p.page_transitions).index() as u8,
@@ -996,8 +1038,9 @@ pub fn sync_dark(cx: &App) -> bool {
 }
 
 /// `look.json` was rewritten or removed (`addon_look`): take the new theme, palette, accent,
-/// font, text size and material on every window now, off the watcher's thread.
+/// font, text size, material and language on every window now, off the watcher's thread.
 pub(crate) fn addon_look_changed(cx: &mut App) {
+    sync_language();
     sync_dark(cx);
     themes::touch();
     themes::load(&prefs().theme_id(), themes::all_loaded(), || {
@@ -1591,15 +1634,34 @@ fn font_info(family: &str, dl: Option<&crate::font_downloads::Entry>) -> crate::
 }
 
 /// Folded under 其他语言和符号: symbol faces, and faces for another script
-/// than the interface's (Arabic faces stay out for the Arabic interface).
+/// than the interface's (Hangul faces stay out for the Korean interface).
 fn folded(i: &crate::font_classes::Info, lang: Lang) -> bool {
-    let _ = lang;
+    if lang == Lang::Ko && i.hangul && !i.symbol {
+        return false;
+    }
     i.symbol || i.other_lang
 }
 
 /// Within a section, what suits the interface language first.
-fn rank(i: &crate::font_classes::Info, _lang: Lang) -> u8 {
-    if i.latin { 0 } else { 1 }
+fn rank(i: &crate::font_classes::Info, lang: Lang) -> u8 {
+    match lang {
+        Lang::Ko => {
+            if i.hangul {
+                0
+            } else if i.latin {
+                1
+            } else {
+                2
+            }
+        }
+        Lang::En => {
+            if i.latin {
+                0
+            } else {
+                1
+            }
+        }
+    }
 }
 
 /// 外观's font list. Without a search: the reset, 收藏, 最近使用 (5 at most),
@@ -4141,6 +4203,44 @@ impl Workspace {
             .child(group("group-profile", Some(tr("你的资料", "Profile")), self.profile_rows(cx)))
             // On the web a visit always opens on its folder's page and has no files opened alone.
             .child(group("group-general", Some(tr("基本", "Basics")), [
+                Some(row(
+                    tr("界面语言", "Language"),
+                    desc(if crate::addon_look::language().is_some() {
+                        tr(
+                            "当前语言由外部外观配置（look.json）控制。",
+                            "Language is currently controlled by look.json.",
+                        )
+                    } else {
+                        tr(
+                            "界面显示的语言；「跟随系统」随操作系统的语言自动切换。",
+                            "Interface language; System follows your OS language.",
+                        )
+                    }),
+                    {
+                        let raw = p.language.trim();
+                        let sel = if raw.is_empty()
+                            || raw.eq_ignore_ascii_case("system")
+                            || raw.eq_ignore_ascii_case("auto")
+                        {
+                            0
+                        } else if lang_for_locale(raw) == Some(Lang::Ko) {
+                            2
+                        } else {
+                            1
+                        };
+                        segmented(
+                            "pref-lang",
+                            &[tr("跟随系统", "System"), "English", "한국어"],
+                            sel,
+                            |w, i, cx| {
+                                let next = ["", "en", "ko"][i];
+                                w.set_pref(|p| p.set_lang_pref(next), cx);
+                            },
+                            cx,
+                        )
+                    },
+                )
+                .into_any_element()),
                 (!cfg!(target_family = "wasm")).then(|| row(tr("启动时打开", "On launch"), desc(tr("上次阅读的文档，或文档文件夹。", "The document read last, or the documents folder.")),
                     segmented("pref-start", &[tr("上次文档", "Last document"), tr("文档文件夹", "Documents folder")], p.start_folder as usize,
                         |w, i, cx| w.set_pref(|p| p.start_folder = i == 1, cx), cx)).into_any_element()),
@@ -5406,8 +5506,10 @@ pub fn text(text: &str) -> &str {
 
 /// `localize` for any language: its own string, else the English one.
 pub(crate) fn translate(text: &str, lang: Lang) -> &str {
-    let _ = lang;
-    localize(text, true)
+    match lang {
+        Lang::En => localize(text, true),
+        l => crate::l10n::lookup(l, text).unwrap_or_else(|| localize(text, true)),
+    }
 }
 
 pub(crate) fn localize(text: &str, english: bool) -> &str {
@@ -6226,13 +6328,18 @@ pub fn display_title(title: &str) -> String {
 /// Core diagnostics stay independent of UI language. Only known message templates
 /// are translated here; captured paths, document IDs and OS errors are preserved.
 pub fn diagnostic(message: &str) -> String {
-    diagnostic_for(message, english())
+    diagnostic_for_lang(message, lang())
 }
 
+#[cfg(test)]
 fn diagnostic_for(message: &str, english: bool) -> String {
     if !english {
         return message.to_string();
     }
+    diagnostic_for_lang(message, Lang::En)
+}
+
+pub(crate) fn diagnostic_for_lang(message: &str, lang: Lang) -> String {
     const TEMPLATES: &[(&str, &str)] = &[
         ("无法读取文档索引：{}", "Could not read document index: {}"),
         ("无法读取回收站索引：{}", "Could not read Trash index: {}"),
@@ -6383,8 +6490,12 @@ fn diagnostic_for(message: &str, english: bool) -> String {
             rest = next;
         }
         if matched && rest.is_empty() {
+            let target_tpl = match lang {
+                Lang::En => *target,
+                l => crate::l10n::lookup(l, source).unwrap_or(target),
+            };
             let mut result = String::new();
-            let mut fragments = target.split("{}");
+            let mut fragments = target_tpl.split("{}");
             result.push_str(fragments.next().unwrap_or_default());
             for (value, fragment) in values.iter().zip(fragments) {
                 result.push_str(value);
@@ -6393,7 +6504,7 @@ fn diagnostic_for(message: &str, english: bool) -> String {
             return result;
         }
     }
-    localize(message, true).to_string()
+    translate(message, lang).to_string()
 }
 
 #[cfg(test)]
@@ -6505,19 +6616,27 @@ mod preference_tests {
     }
 
     #[core::prelude::v1::test]
-    fn language_is_english_from_any_saved_preference() {
+    fn language_preference_resolves_english_korean_and_fallbacks() {
         use super::Lang;
-        for json in [
-            r#"{"english":false}"#,
-            r#"{"english":true}"#,
-            r#"{"english":true,"language":"zh-TW"}"#,
-            r#"{"english":true,"language":"ko"}"#,
-            r#"{"english":true,"language":"xx"}"#,
+        for (json, expected) in [
+            (r#"{"english":true,"language":"en"}"#, Lang::En),
+            (r#"{"english":true,"language":"en-US"}"#, Lang::En),
+            (r#"{"english":true,"language":"ko"}"#, Lang::Ko),
+            (r#"{"english":false,"language":"ko-KR"}"#, Lang::Ko),
+            (r#"{"english":true,"language":"zh-TW"}"#, Lang::En),
+            (r#"{"english":true,"language":"xx"}"#, Lang::En),
         ] {
             let saved: Preferences = serde_json::from_str(json).unwrap();
-            assert_eq!(saved.lang(), Lang::En, "{json}");
+            assert_eq!(saved.lang(), expected, "{json}");
         }
         let mut p: Preferences = serde_json::from_str(r#"{"english":false}"#).unwrap();
+        p.set_lang(Lang::Ko);
+        let json = serde_json::to_value(&p).unwrap();
+        assert_eq!(
+            (json["language"].as_str(), json["english"].as_bool()),
+            (Some("ko"), Some(true)),
+            "older builds fall back to English rather than Chinese"
+        );
         p.set_lang(Lang::En);
         let json = serde_json::to_value(&p).unwrap();
         assert_eq!(
@@ -6528,17 +6647,21 @@ mod preference_tests {
     }
 
     #[core::prelude::v1::test]
-    fn system_locale_never_picks_a_language() {
-        use super::lang_for_locale;
-        for tag in [
-            "zh-TW",
-            "zh-CN",
-            "fr_FR.UTF-8",
-            "tr-TR",
-            "C.UTF-8",
-            "en_US.UTF-8",
+    fn system_locale_maps_supported_languages() {
+        use super::{Lang, lang_for_locale};
+        for (tag, expected) in [
+            ("ko", Some(Lang::Ko)),
+            ("ko-KR", Some(Lang::Ko)),
+            ("ko_KR.UTF-8", Some(Lang::Ko)),
+            ("en_US.UTF-8", Some(Lang::En)),
+            ("en-GB", Some(Lang::En)),
+            ("zh-TW", None),
+            ("zh-CN", None),
+            ("fr_FR.UTF-8", None),
+            ("tr-TR", None),
+            ("C.UTF-8", None),
         ] {
-            assert_eq!(lang_for_locale(tag), None, "{tag}");
+            assert_eq!(lang_for_locale(tag), expected, "{tag}");
         }
     }
 

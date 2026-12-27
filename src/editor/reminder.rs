@@ -1044,6 +1044,39 @@ mod tests {
     }
 
     #[core::prelude::v1::test]
+    fn korean_chip_text() {
+        let now = t(2026, 10, 22, 10, 0);
+        assert_eq!(
+            time_string_for(t(2026, 10, 22, 14, 0), true, now, Lang::Ko),
+            "오늘 14:00"
+        );
+        assert_eq!(
+            time_string_for(t(2026, 10, 23, 0, 0), false, now, Lang::Ko),
+            "내일"
+        );
+        assert_eq!(
+            time_string_for(t(2026, 10, 21, 9, 5), true, now, Lang::Ko),
+            "어제 09:05"
+        );
+        assert_eq!(
+            time_string_for(t(2026, 10, 25, 9, 0), false, now, Lang::Ko),
+            "이번 주 일"
+        );
+        assert_eq!(
+            time_string_for(t(2026, 10, 27, 9, 0), false, now, Lang::Ko),
+            "다음 주 화"
+        );
+        assert_eq!(
+            time_string_for(t(2026, 11, 3, 9, 0), false, now, Lang::Ko),
+            "11월 3일"
+        );
+        assert_eq!(
+            time_string_for(t(2027, 1, 3, 9, 0), true, now, Lang::Ko),
+            "2027년 1월 3일 09:00"
+        );
+    }
+
+    #[core::prelude::v1::test]
     fn statuses() {
         let now = t(2026, 10, 22, 10, 0);
         assert_eq!(status(now - 1, now), Status::Expired);

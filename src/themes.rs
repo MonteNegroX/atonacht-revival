@@ -791,11 +791,7 @@ pub struct Theme {
 
 impl Theme {
     pub fn name(&self) -> &str {
-        if crate::settings::english() {
-            self.name_en.as_deref().unwrap_or(&self.name)
-        } else {
-            &self.name
-        }
+        self.name_en.as_deref().unwrap_or(&self.name)
     }
     /// A built-in theme the user has edited (their copy replaces it).
     pub fn customized(&self) -> bool {

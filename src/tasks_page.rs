@@ -270,7 +270,7 @@ impl Workspace {
                     div()
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Tasks"),
+                        .child(crate::settings::tr("任务", "Tasks")),
                 )
                 .child(
                     div()
@@ -565,14 +565,18 @@ impl Workspace {
             .items_center()
             .border_b(px(1.))
             .border_color(Theme::line_divider());
-        for d in DAY_NAMES.iter() {
+        const DAY_NAMES_KO: [&str; 7] = ["월", "화", "수", "목", "금", "토", "일"];
+        for (i, d) in DAY_NAMES.iter().enumerate() {
             head = head.child(
                 div()
                     .flex_1()
                     .pl(px(8.))
                     .text_size(px(10.))
                     .text_color(Theme::text_caption())
-                    .child(&d[..3]),
+                    .child(match crate::settings::lang() {
+                        crate::settings::Lang::Ko => DAY_NAMES_KO[i],
+                        crate::settings::Lang::En => &d[..3],
+                    }),
             );
         }
         grid = grid.child(head);
@@ -696,7 +700,10 @@ impl Workspace {
                     div()
                         .text_size(px(12.))
                         .text_color(Theme::text_caption())
-                        .child(format!("{month_name} {y}")),
+                        .child(match crate::settings::lang() {
+                            crate::settings::Lang::Ko => format!("{y}년 {m}월"),
+                            crate::settings::Lang::En => format!("{month_name} {y}"),
+                        }),
                 )
                 .child(
                     div()
@@ -765,7 +772,12 @@ impl Workspace {
                             div()
                                 .text_size(px(12.))
                                 .font_weight(FontWeight::MEDIUM)
-                                .child(day.long()),
+                                .child(match crate::settings::lang() {
+                                    crate::settings::Lang::Ko => {
+                                        format!("{}년 {}월 {}일", day.y, day.m, day.d)
+                                    }
+                                    crate::settings::Lang::En => day.long(),
+                                }),
                         )
                         .when(n_day > 0, |d| {
                             d.child(
