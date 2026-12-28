@@ -696,9 +696,7 @@ impl Preferences {
     }
     pub fn lang(&self) -> Lang {
         let raw = self.language.trim();
-        if raw.is_empty()
-            || raw.eq_ignore_ascii_case("system")
-            || raw.eq_ignore_ascii_case("auto")
+        if raw.is_empty() || raw.eq_ignore_ascii_case("system") || raw.eq_ignore_ascii_case("auto")
         {
             return system_lang();
         }

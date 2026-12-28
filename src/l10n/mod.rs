@@ -236,11 +236,7 @@ pub fn parse_locale(locale: &str) -> Option<Lang> {
     if trimmed.is_empty() {
         return None;
     }
-    let base = trimmed
-        .split(['.', '@'])
-        .next()
-        .unwrap_or("")
-        .trim();
+    let base = trimmed.split(['.', '@']).next().unwrap_or("").trim();
     if base.is_empty() {
         return None;
     }
@@ -350,13 +346,31 @@ mod tests {
 
     #[test]
     fn locale_parsing_handles_bcp47_and_posix() {
-        for tag in ["ko", "ko-KR", "ko_KR", "ko_KR.UTF-8", "KO-kr", "ko-Hang-KR", "kor"] {
+        for tag in [
+            "ko",
+            "ko-KR",
+            "ko_KR",
+            "ko_KR.UTF-8",
+            "KO-kr",
+            "ko-Hang-KR",
+            "kor",
+        ] {
             assert_eq!(parse_locale(tag), Some(Lang::Ko), "{tag}");
         }
         for tag in ["en", "en-US", "en_GB.UTF-8", "EN", "en-AU@posix"] {
             assert_eq!(parse_locale(tag), Some(Lang::En), "{tag}");
         }
-        for tag in ["", "   ", "zh-CN", "zh-TW", "ja-JP", "fr_FR.UTF-8", "tr-TR", "C.UTF-8", "system"] {
+        for tag in [
+            "",
+            "   ",
+            "zh-CN",
+            "zh-TW",
+            "ja-JP",
+            "fr_FR.UTF-8",
+            "tr-TR",
+            "C.UTF-8",
+            "system",
+        ] {
             assert_eq!(parse_locale(tag), None, "{tag}");
         }
     }
@@ -368,11 +382,7 @@ mod tests {
             Some("총 42개 레코드".into())
         );
         assert_eq!(
-            format_template(
-                "{y}年{mo}月{d}日",
-                "2026年12月27日",
-                "{y}년 {mo}월 {d}일"
-            ),
+            format_template("{y}年{mo}月{d}日", "2026年12月27日", "{y}년 {mo}월 {d}일"),
             Some("2026년 12월 27일".into())
         );
         assert_eq!(
@@ -396,7 +406,11 @@ mod tests {
             Some("항목 (문서)".into())
         );
         assert_eq!(
-            format_template("从「{}」移动到", "从「Obsidian Vault」移动到", "‘{}’에서 이동"),
+            format_template(
+                "从「{}」移动到",
+                "从「Obsidian Vault」移动到",
+                "‘{}’에서 이동"
+            ),
             Some("‘Obsidian Vault’에서 이동".into())
         );
     }
@@ -404,10 +418,10 @@ mod tests {
     #[test]
     fn tf_substitutes_named_and_positional_args() {
         assert_eq!(
-            substitute_named("‘{name}’ 폴더의 {count}개 문서", &[
-                ("name", "메모".into()),
-                ("count", "3".into()),
-            ]),
+            substitute_named(
+                "‘{name}’ 폴더의 {count}개 문서",
+                &[("name", "메모".into()), ("count", "3".into()),]
+            ),
             "‘메모’ 폴더의 3개 문서"
         );
         assert_eq!(
@@ -550,7 +564,10 @@ mod tests {
             .map(|(zh, _)| *zh)
             .filter(|zh| !source.contains(&format!("\"{}\"", zh.escape_debug())))
             .collect();
-        assert!(stale.is_empty(), "Stale ko::TABLE keys not in source: {stale:#?}");
+        assert!(
+            stale.is_empty(),
+            "Stale ko::TABLE keys not in source: {stale:#?}"
+        );
     }
 
     #[test]
@@ -559,12 +576,16 @@ mod tests {
             "无法清理过期回收站文档 내메모.xml：Permission denied",
             Lang::Ko,
         );
-        assert!(out.contains("내메모.xml") && out.contains("Permission denied"), "{out}");
-        assert!(!out.contains("无法"), "{out}");
-        let lock = crate::settings::diagnostic_for_lang(
-            "「회의록」已锁定，解锁后才能修改",
-            Lang::Ko,
+        assert!(
+            out.contains("내메모.xml") && out.contains("Permission denied"),
+            "{out}"
         );
-        assert!(lock.contains("회의록") && !lock.contains("已锁定"), "{lock}");
+        assert!(!out.contains("无法"), "{out}");
+        let lock =
+            crate::settings::diagnostic_for_lang("「회의록」已锁定，解锁后才能修改", Lang::Ko);
+        assert!(
+            lock.contains("회의록") && !lock.contains("已锁定"),
+            "{lock}"
+        );
     }
 }

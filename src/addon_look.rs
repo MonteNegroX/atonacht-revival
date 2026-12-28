@@ -263,15 +263,16 @@ fn parse_palette(c: &LookColors) -> Palette {
 
 /// The look for a parsed file. Pure. `build` is this Windows build number (0 elsewhere).
 pub fn resolve(f: &LookFile, build: u32) -> Resolved {
-    let theme = f.theme.as_deref().unwrap_or("dark").trim().to_ascii_lowercase();
+    let theme = f
+        .theme
+        .as_deref()
+        .unwrap_or("dark")
+        .trim()
+        .to_ascii_lowercase();
     let black = theme == "black";
     let dark = black || theme != "light";
     let palette = f.colors.as_ref().map(parse_palette).unwrap_or_default();
-    let accent = f
-        .accent
-        .as_deref()
-        .and_then(parse_hex)
-        .or(palette.accent);
+    let accent = f.accent.as_deref().and_then(parse_hex).or(palette.accent);
     let material = if black {
         Material::Solid
     } else {
@@ -365,11 +366,8 @@ pub fn parse_args(args: &[String]) -> Args {
         let known = matches!(flag, "--theme" | "--lang");
         if known {
             let had_inline = inline.is_some();
-            let value = inline.or_else(|| {
-                args.get(i + 1)
-                    .filter(|n| !n.starts_with("--"))
-                    .cloned()
-            });
+            let value =
+                inline.or_else(|| args.get(i + 1).filter(|n| !n.starts_with("--")).cloned());
             if !had_inline && value.is_some() {
                 i += 1;
             }
@@ -494,10 +492,7 @@ pub fn language() -> Option<String> {
     if let Some(lang) = active().and_then(|a| a.language.clone()) {
         return Some(lang);
     }
-    CLI_LANG
-        .read()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    CLI_LANG.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The opaque colour a solid window shows for the look's window wash.
@@ -509,7 +504,9 @@ pub fn solid_window(p: &Palette, black: bool, dark: bool) -> Option<Hsla> {
 // ---- reading and watching the file
 
 fn here() -> Option<PathBuf> {
-    std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf))
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
 }
 
 fn build_number() -> u32 {
@@ -531,10 +528,7 @@ pub struct Watch {
 
 impl Watch {
     pub fn new(path: Option<PathBuf>) -> Self {
-        Self {
-            path,
-            text: None,
-        }
+        Self { path, text: None }
     }
 
     /// The first look, and remember what the file said.
@@ -763,7 +757,10 @@ mod tests {
     #[test]
     fn glass_washes_follow_the_surface_strength() {
         let near = |got: (f32, f32), want: (f32, f32)| {
-            assert!((got.0 - want.0).abs() < 1e-4 && (got.1 - want.1).abs() < 1e-4, "{got:?} != {want:?}");
+            assert!(
+                (got.0 - want.0).abs() < 1e-4 && (got.1 - want.1).abs() < 1e-4,
+                "{got:?} != {want:?}"
+            );
         };
         near(glass_washes(true, 50.), (0.18, 0.22));
         near(glass_washes(false, 50.), (0.20, 0.35));
@@ -772,7 +769,7 @@ mod tests {
         near(glass_washes(true, 100.), (0.40, 0.45));
         near(glass_washes(false, 100.), (0.30, 0.50));
         near(glass_washes(true, 25.), (0.09, 0.11));
-        near(glass_washes(true, 150.), glass_washes(true, 100.), );
+        near(glass_washes(true, 150.), glass_washes(true, 100.));
     }
 
     #[test]
@@ -791,9 +788,10 @@ mod tests {
 
     #[test]
     fn the_black_theme_is_dark_and_opaque_whatever_the_material() {
-        let f: LookFile =
-            serde_json::from_str(r##"{"theme":"black","material":"glass","colors":{"window":"#202020"}}"##)
-                .unwrap();
+        let f: LookFile = serde_json::from_str(
+            r##"{"theme":"black","material":"glass","colors":{"window":"#202020"}}"##,
+        )
+        .unwrap();
         let r = resolve(&f, 26100);
         assert!(r.dark && r.black);
         assert_eq!(r.material, Material::Solid);
@@ -844,7 +842,10 @@ mod tests {
         assert_eq!(a.theme.as_deref(), Some("dark"));
         assert_eq!(a.lang.as_deref(), Some("tr"));
         // an unknown flag is dropped; its value is not a flag, so it is left as a positional
-        assert_eq!(a.rest, vec!["x".to_string(), r"C:\notes\note.md".to_string()]);
+        assert_eq!(
+            a.rest,
+            vec!["x".to_string(), r"C:\notes\note.md".to_string()]
+        );
         let b = parse_args(&["--theme=light".into(), "--lang=en".into()]);
         assert_eq!(b.theme.as_deref(), Some("light"));
         assert_eq!(b.lang.as_deref(), Some("en"));
@@ -957,11 +958,17 @@ mod tests {
         let mut w = Watch::new(Some(path.clone()));
         let first = w.load().unwrap();
         assert_eq!(first.language.as_deref(), Some("ko-KR"));
-        assert_eq!(crate::l10n::parse_locale(first.language.as_deref().unwrap()), Some(crate::settings::Lang::Ko));
+        assert_eq!(
+            crate::l10n::parse_locale(first.language.as_deref().unwrap()),
+            Some(crate::settings::Lang::Ko)
+        );
         std::fs::write(&path, r#"{"version":1,"theme":"dark","language":"en"}"#).unwrap();
         let second = w.poll().unwrap().unwrap();
         assert_eq!(second.language.as_deref(), Some("en"));
-        assert_eq!(crate::l10n::parse_locale(second.language.as_deref().unwrap()), Some(crate::settings::Lang::En));
+        assert_eq!(
+            crate::l10n::parse_locale(second.language.as_deref().unwrap()),
+            Some(crate::settings::Lang::En)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

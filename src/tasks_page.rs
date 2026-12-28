@@ -13,8 +13,8 @@ use crate::ui::TitleBarExt;
 use fdl_core::dates::{DAY_NAMES, Date, MONTHS};
 use fdl_core::tasks::{self, RepeatFrom, Task};
 use fdl_core::time::days_in_month;
-use gpui::prelude::*;
 use gpui::prelude::FluentBuilder;
+use gpui::prelude::*;
 use gpui::*;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -469,12 +469,9 @@ fn short_date(due: &str) -> String {
     match Date::parse(due) {
         Some(d) => match crate::settings::lang() {
             crate::settings::Lang::Ko => format!("{}월 {}일", d.m, d.d),
-            crate::settings::Lang::En => d
-                .short_long()
-                .split(", ")
-                .nth(1)
-                .unwrap_or(due)
-                .to_string(),
+            crate::settings::Lang::En => {
+                d.short_long().split(", ").nth(1).unwrap_or(due).to_string()
+            }
         },
         None => due.to_string(),
     }
@@ -972,7 +969,9 @@ fn task_tabs(cx: &mut Context<Workspace>, active: View) -> AnyElement {
                 } else {
                     Theme::text_caption()
                 })
-                .when(on, |d| d.bg(Theme::bg_body()).font_weight(FontWeight::MEDIUM))
+                .when(on, |d| {
+                    d.bg(Theme::bg_body()).font_weight(FontWeight::MEDIUM)
+                })
                 .when(!on, |d| d.hover(|s| s.text_color(Theme::text())))
                 .on_click(cx.listener(move |w, _: &gpui::ClickEvent, _, cx| w.show_view(view, cx)))
                 .child(label),
