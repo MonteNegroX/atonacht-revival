@@ -414,10 +414,7 @@ fn parse(html: &str) -> Option<El> {
         };
         for a in e.attributes().flatten() {
             let k = String::from_utf8_lossy(a.key.as_ref()).into_owned();
-            let v = a
-                .unescape_value()
-                .map(|v| v.into_owned())
-                .unwrap_or_default();
+            let v = attr_text(&a).unwrap_or_default();
             match k.as_str() {
                 // katex-rs prefixes generic class names (`katex-base`, ...).
                 "class" => {
@@ -462,7 +459,11 @@ fn parse(html: &str) -> Option<El> {
                 stack.last_mut()?.kids.push(N::El(el));
             }
             Event::Text(t) => {
-                let s = t.unescape().ok()?.into_owned();
+                let s = t.decode().ok()?.into_owned();
+                stack.last_mut()?.kids.push(N::Text(s));
+            }
+            Event::GeneralRef(r) => {
+                let s = ref_text(&r)?;
                 stack.last_mut()?.kids.push(N::Text(s));
             }
             Event::Eof => break,
@@ -473,6 +474,21 @@ fn parse(html: &str) -> Option<El> {
         return None;
     }
     stack.pop()
+}
+
+fn attr_text(a: &quick_xml::events::attributes::Attribute) -> Option<String> {
+    let raw = std::str::from_utf8(a.value.as_ref()).ok()?;
+    quick_xml::escape::unescape(raw)
+        .ok()
+        .map(|v| v.into_owned())
+}
+
+/// What one `&…;` reference stands for: a numeric character or a predefined XML entity.
+fn ref_text(r: &quick_xml::events::BytesRef) -> Option<String> {
+    if let Ok(Some(c)) = r.resolve_char_ref() {
+        return Some(c.to_string());
+    }
+    quick_xml::escape::resolve_predefined_entity(&r.decode().ok()?).map(str::to_string)
 }
 
 // --------------------------------------------------------------- layout

@@ -300,7 +300,7 @@ mod imp {
             if !Shell_NotifyIconW(NIM_ADD, &d).as_bool() {
                 crate::logging::write(&format!(
                     "tray: NIM_ADD: {}",
-                    windows::core::Error::from_win32()
+                    windows::core::Error::from_thread()
                 ));
                 return false;
             }

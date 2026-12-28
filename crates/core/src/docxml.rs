@@ -64,7 +64,11 @@ fn parse_dom(xml: &str) -> Result<Vec<Node>> {
                     .push(Node::El(el));
             }
             Event::Text(t) => {
-                let s = t.unescape()?.into_owned();
+                let s = t.decode()?.into_owned();
+                stack.last_mut().unwrap().children.push(Node::Text(s));
+            }
+            Event::GeneralRef(r) => {
+                let s = ref_text(&r)?;
                 stack.last_mut().unwrap().children.push(Node::Text(s));
             }
             Event::CData(t) => {
@@ -81,6 +85,17 @@ fn parse_dom(xml: &str) -> Result<Vec<Node>> {
     Ok(stack.pop().unwrap().children)
 }
 
+/// What one `&…;` reference stands for: a numeric character or a predefined XML entity.
+fn ref_text(r: &quick_xml::events::BytesRef) -> Result<String> {
+    if let Some(c) = r.resolve_char_ref()? {
+        return Ok(c.to_string());
+    }
+    let name = r.decode()?;
+    quick_xml::escape::resolve_predefined_entity(&name)
+        .map(str::to_string)
+        .ok_or_else(|| anyhow!("unknown entity &{name};"))
+}
+
 fn name_of(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
@@ -89,9 +104,16 @@ fn attrs_of(e: &quick_xml::events::BytesStart) -> Result<Vec<(String, String)>> 
     let mut out = vec![];
     for a in e.attributes() {
         let a = a?;
-        out.push((name_of(a.key.as_ref()), a.unescape_value()?.into_owned()));
+        out.push((name_of(a.key.as_ref()), attr_text(&a)?));
     }
     Ok(out)
+}
+
+/// Decode then unescape an attribute value. `normalized_value` would also turn a tab
+/// or newline into a space, which the round trip must not do.
+fn attr_text(a: &quick_xml::events::attributes::Attribute) -> Result<String> {
+    let raw = std::str::from_utf8(a.value.as_ref())?;
+    Ok(quick_xml::escape::unescape(raw)?.into_owned())
 }
 
 // ---------------------------------------------------------------- parsing

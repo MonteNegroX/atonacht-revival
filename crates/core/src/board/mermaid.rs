@@ -154,6 +154,22 @@ struct Dom {
     nodes: Vec<Node>,
 }
 
+/// Decode then unescape an attribute value; see `attr_text` in `docxml`.
+fn attr_text(a: &quick_xml::events::attributes::Attribute) -> Option<String> {
+    let raw = std::str::from_utf8(a.value.as_ref()).ok()?;
+    quick_xml::escape::unescape(raw)
+        .ok()
+        .map(|v| v.into_owned())
+}
+
+/// What one `&…;` reference stands for: a numeric character or a predefined XML entity.
+fn ref_text(r: &quick_xml::events::BytesRef) -> Option<String> {
+    if let Ok(Some(c)) = r.resolve_char_ref() {
+        return Some(c.to_string());
+    }
+    quick_xml::escape::resolve_predefined_entity(&r.decode().ok()?).map(str::to_string)
+}
+
 impl Dom {
     /// `parseSvg`.
     fn parse(svg: &str) -> Option<Dom> {
@@ -176,9 +192,7 @@ impl Dom {
                 .map(|a| {
                     (
                         String::from_utf8_lossy(a.key.as_ref()).into_owned(),
-                        a.unescape_value()
-                            .map(|v| v.into_owned())
-                            .unwrap_or_default(),
+                        attr_text(&a).unwrap_or_default(),
                     )
                 })
                 .collect()
@@ -210,7 +224,12 @@ impl Dom {
                 }
                 Event::Text(t) => {
                     let i = *stack.last()?;
-                    let s = t.unescape().ok()?.into_owned();
+                    let s = t.decode().ok()?.into_owned();
+                    dom.push_text(i, s);
+                }
+                Event::GeneralRef(r) => {
+                    let i = *stack.last()?;
+                    let s = ref_text(&r)?;
                     dom.push_text(i, s);
                 }
                 Event::Eof => break,
