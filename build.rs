@@ -102,14 +102,13 @@ END
     println!("cargo:rustc-link-arg-bin=atonacht={}", resource.display());
 }
 
-/// Files under assets/ the binary never reads: source art, the preview's dev
-/// icon (scripts/preview.sh), the 1024px app icon (the bundles' icons are made
-/// from it; the app reads app-icon-352.png), the Windows icon (linked as a resource below and
+/// Files under assets/ the binary never reads: source art, the 1024px app icon
+/// (the bundles' icons are made from it; the app reads app-icon-352.png), the
+/// Windows icon (linked as a resource below and
 /// used by the installer), themes (`include_str!` in src/themes.rs) and notes.
 const SKIP: &[&str] = &[
     "branding/hamster-source.png",
     "branding/atonacht-q/",
-    "branding/app-icon-dev.png",
     "branding/app-icon.png",
     "branding/app-icon.ico",
     "themes/",

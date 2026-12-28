@@ -23,7 +23,6 @@ sys.path.insert(0, str(ROOT / "tools" / "branding"))
 from atonacht_icon import mark  # noqa: E402
 
 RES = ROOT / "packaging" / "android" / "app" / "src" / "main" / "res"
-INK = (27, 30, 46, 255)       # #1B1E2E, the mark's square
 PAPER = (244, 241, 237, 255)  # matches @color/paper in values/colors.xml
 
 # Density buckets Android expects for launcher art: (name, canvas px).
@@ -50,12 +49,15 @@ def save(img: Image.Image, path: Path) -> None:
 for bucket, side in LAUNCHER:
     # Legacy launcher icon (pre-adaptive devices and roundIcon fallback):
     # the mark scaled to fill the tile.
-    save(mark(side).convert("RGB"), RES / f"mipmap-{bucket}" / "ic_launcher.png")
+    save(placed(side, side, (255, 255, 255, 255)).convert("RGB"), RES / f"mipmap-{bucket}" / "ic_launcher.png")
     # Adaptive foreground: transparent canvas, mark in the central 66dp safe
-    # zone so launcher masks cannot crop the crescent or dot.
+    # zone so launcher masks cannot crop the note or its tick.
     save(placed(side, (side * 66) // 108, (0, 0, 0, 0)), RES / f"mipmap-{bucket}" / "ic_launcher_foreground.png")
 
 for bucket, side in SPLASH:
     save(placed(side, (side * 120) // 288, PAPER).convert("RGB"), RES / f"drawable-{bucket}" / "splash_icon.png")
+
+# The 512 px store listing icon (Play Console) is the mark itself, alpha kept.
+save(mark(512), ROOT / "packaging" / "android" / "store-icon-512.png")
 
 print("android icons regenerated from assets/branding mark")
