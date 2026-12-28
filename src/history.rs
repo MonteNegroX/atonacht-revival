@@ -1235,15 +1235,7 @@ pub(crate) fn change_file_row(id: impl Into<ElementId>, path: &str) -> Stateful<
 /// A name set into Chinese text: a space on each side that meets a Latin letter or digit
 /// (「Claude Code 的一轮」, 「命令行的一轮」); as it is in other languages.
 pub(crate) fn spaced(name: &str) -> String {
-    if crate::settings::english() {
-        return name.to_string();
-    }
-    let latin = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
-    format!(
-        "{}{name}{}",
-        if latin(name.chars().next()) { " " } else { "" },
-        if latin(name.chars().last()) { " " } else { "" }
-    )
+    name.to_string()
 }
 
 /// `who` (as `history_ops::who_of` words it) for a commit this computer made: without the device,

@@ -9,8 +9,8 @@
 //! `<add-ons folder>`). Without it the add-on keeps its own settings, and `--theme` /
 //! `--lang` are the only look rustyfiles' launcher passes on their own.
 //!
-//! The language is read and kept, but the interface is English only, which is the fallback the
-//! list's rule allows.
+//! The language is read and applied to the interface (English and Korean; unsupported
+//! languages fall back to English, as the list's rule allows).
 //!
 //! A file that is missing, half written or not JSON leaves the app as it was: the last look
 //! that worked stays on screen, and a look that is taken away returns the app to its settings.
@@ -160,6 +160,8 @@ pub struct Resolved {
     pub material: Material,
     /// frost, tint, refraction, saturation while the material is Glass.
     pub glass: Option<[f32; 4]>,
+    /// Interface language requested by `look.json` (e.g. `"ko"`, `"ko-KR"`, `"en"`, `"system"`).
+    pub language: Option<String>,
 }
 
 /// `#RRGGBB` or `#RRGGBBAA`, the way `addon_look::hex` writes a colour into the file. Pure.
@@ -300,6 +302,12 @@ pub fn resolve(f: &LookFile, build: u32) -> Resolved {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| -> &'static str { &*Box::leak(s.to_string().into_boxed_str()) });
+    let language = f
+        .language
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     Resolved {
         dark,
         black,
@@ -311,6 +319,7 @@ pub fn resolve(f: &LookFile, build: u32) -> Resolved {
         surface,
         material,
         glass,
+        language,
     }
 }
 
@@ -382,6 +391,8 @@ pub fn parse_args(args: &[String]) -> Args {
 
 static ON: AtomicBool = AtomicBool::new(false);
 static ACTIVE: RwLock<Option<Arc<Resolved>>> = RwLock::new(None);
+/// Interface language passed via `--lang <code>` when no `look.json` overrides it.
+static CLI_LANG: RwLock<Option<String>> = RwLock::new(None);
 /// rustyfiles started this process as an add-on (or it sits in the add-ons folder).
 static ADDON: AtomicBool = AtomicBool::new(false);
 
@@ -478,6 +489,17 @@ pub fn glass() -> Option<[f32; 4]> {
     active().and_then(|a| a.glass)
 }
 
+/// Interface language requested by `look.json`, or `--lang <code>` from the command line.
+pub fn language() -> Option<String> {
+    if let Some(lang) = active().and_then(|a| a.language.clone()) {
+        return Some(lang);
+    }
+    CLI_LANG
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
 /// The opaque colour a solid window shows for the look's window wash.
 pub fn solid_window(p: &Palette, black: bool, dark: bool) -> Option<Hsla> {
     let w = p.window.or(p.sidebar)?;
@@ -558,6 +580,14 @@ static WATCH: std::sync::Mutex<Option<Watch>> = std::sync::Mutex::new(None);
 /// Installs the look this process starts with: the file (`RUSTYFILES_LOOK` or two folders up),
 /// else the `--theme` the launcher passed. A file found is kept watching (`start_watch`).
 pub fn init() {
+    let a = args();
+    let cli_lang = a
+        .lang
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    *CLI_LANG.write().unwrap_or_else(|e| e.into_inner()) = cli_lang;
     let env = std::env::var_os("RUSTYFILES_LOOK");
     let path = resolve_path(env.as_deref(), here().as_deref());
     let mut watch = Watch::new(path);
@@ -569,7 +599,6 @@ pub fn init() {
     }
     // The launcher's own flags: only when no look file is there. A program started by rustyfiles
     // (`RUSTYFILES_LOOK` set) is an add-on even before its file arrives.
-    let a = args();
     ADDON.store(env.is_some(), Ordering::Release);
     set_active(resolve_args(a.theme.as_deref()));
 }
@@ -690,6 +719,7 @@ mod tests {
         assert_eq!(r.accent_text, parse_hex("#000000E6"));
         assert_eq!(r.font, Some("Segoe UI Variable Text"));
         assert_eq!(r.text_percent, Some(112));
+        assert_eq!(r.language.as_deref(), Some("tr"));
         assert_eq!(r.palette.card, parse_hex("#2C2C2C"));
         // alpha is kept on the washes
         assert!((r.palette.window.unwrap().a - 0x66 as f32 / 255.).abs() < 0.01);
@@ -915,6 +945,23 @@ mod tests {
         assert!(w.poll().is_none(), "a broken file keeps the last look");
         std::fs::remove_file(&path).unwrap();
         assert_eq!(w.poll(), Some(None), "a removed file goes back to settings");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn language_in_look_file_reloads_cleanly() {
+        let dir = std::env::temp_dir().join(format!("atonacht-look-lang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("look.json");
+        std::fs::write(&path, r#"{"version":1,"theme":"dark","language":"ko-KR"}"#).unwrap();
+        let mut w = Watch::new(Some(path.clone()));
+        let first = w.load().unwrap();
+        assert_eq!(first.language.as_deref(), Some("ko-KR"));
+        assert_eq!(crate::l10n::parse_locale(first.language.as_deref().unwrap()), Some(crate::settings::Lang::Ko));
+        std::fs::write(&path, r#"{"version":1,"theme":"dark","language":"en"}"#).unwrap();
+        let second = w.poll().unwrap().unwrap();
+        assert_eq!(second.language.as_deref(), Some("en"));
+        assert_eq!(crate::l10n::parse_locale(second.language.as_deref().unwrap()), Some(crate::settings::Lang::En));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

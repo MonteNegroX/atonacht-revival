@@ -366,8 +366,9 @@ pub(crate) fn init_app(cx: &mut App) {
     regions::bind_keys(cx);
     settings::load();
     // rustyfiles' look.json (an add-on of its list) before the appearance and themes are
-    // worked out: the theme, colours, accent, font, size and material it names win.
+    // worked out: the theme, colours, accent, font, size, material and language it names win.
     addon_look::init();
+    settings::sync_language();
     settings::apply_appearance(&settings::prefs().appearance);
     settings::sync_dark(cx);
     themes::load(&settings::prefs().theme_id(), false, || {

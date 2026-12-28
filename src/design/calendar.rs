@@ -121,10 +121,9 @@ impl RenderOnce for Calendar {
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(color::foreground())
-                    .child(if crate::settings::english() {
-                        format!("{} {vy}", month_name(vm))
-                    } else {
-                        format!("{vy}年{vm}月")
+                    .child(match crate::settings::lang() {
+                        crate::settings::Lang::Ko => format!("{vy}년 {vm}월"),
+                        crate::settings::Lang::En => format!("{} {vy}", month_name(vm)),
                     }),
             )
             .child(
@@ -140,7 +139,7 @@ impl RenderOnce for Calendar {
                     .child(arrow("next", "chevron-right", 1)),
             );
         let shift = usize::from(self.monday);
-        let heads = ["日", "一", "二", "三", "四", "五", "六"];
+        let ko = ["일", "월", "화", "수", "목", "금", "토"];
         let en = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
         let mut grid =
             div()
@@ -157,10 +156,9 @@ impl RenderOnce for Calendar {
                         .text_color(color::muted_foreground())
                         .h(px(18.))
                         .items_center()
-                        .child(if crate::settings::english() {
-                            en[(i + shift) % 7]
-                        } else {
-                            heads[(i + shift) % 7]
+                        .child(match crate::settings::lang() {
+                            crate::settings::Lang::Ko => ko[(i + shift) % 7],
+                            crate::settings::Lang::En => en[(i + shift) % 7],
                         })
                 })));
         for w in 0..6 {

@@ -304,7 +304,7 @@ fn look() -> u64 {
             v.to_bits().hash(&mut h);
         }
     }
-    crate::settings::english().hash(&mut h);
+    (crate::settings::lang() as u8).hash(&mut h);
     h.finish()
 }
 
