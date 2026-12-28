@@ -1060,11 +1060,11 @@ mod tests {
         );
         assert_eq!(
             time_string_for(t(2026, 10, 25, 9, 0), false, now, Lang::Ko),
-            "이번 주 일"
+            "이번 주 일요일"
         );
         assert_eq!(
             time_string_for(t(2026, 10, 27, 9, 0), false, now, Lang::Ko),
-            "다음 주 화"
+            "다음 주 화요일"
         );
         assert_eq!(
             time_string_for(t(2026, 11, 3, 9, 0), false, now, Lang::Ko),

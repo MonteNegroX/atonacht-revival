@@ -528,6 +528,32 @@ mod tests {
     }
 
     #[test]
+    fn every_ko_key_exists_in_source() {
+        fn walk(dir: &std::path::Path, out: &mut String) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    if path.file_name().is_some_and(|n| n != "l10n") {
+                        walk(&path, out);
+                    }
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push_str(&std::fs::read_to_string(&path).unwrap());
+                }
+            }
+        }
+        let mut source = String::new();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        walk(&root.join("src"), &mut source);
+        walk(&root.join("crates/core/src"), &mut source);
+        let stale: Vec<_> = ko::TABLE
+            .iter()
+            .map(|(zh, _)| *zh)
+            .filter(|zh| !source.contains(&format!("\"{}\"", zh.escape_debug())))
+            .collect();
+        assert!(stale.is_empty(), "Stale ko::TABLE keys not in source: {stale:#?}");
+    }
+
+    #[test]
     fn diagnostic_templates_translate_to_korean() {
         let out = crate::settings::diagnostic_for_lang(
             "无法清理过期回收站文档 내메모.xml：Permission denied",
