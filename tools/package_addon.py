@@ -9,8 +9,8 @@ the add-on's own folder, where the next update would wipe them.
 The release workflow runs this on a vX.Y.Z tag and attaches the zip to the release
 with github-actions[bot]; by hand, after a build:
 
-    python tools/package_addon.py --version 0.1.7
-    python tools/package_addon.py --version 0.1.7 --dir target/dist
+    python tools/package_addon.py --version 0.1.8
+    python tools/package_addon.py --version 0.1.8 --dir target/dist
 
 It never uploads, tags or pushes on its own.
 """
@@ -70,11 +70,12 @@ def main() -> int:
             "Atonacht keeps every note as an ordinary .md file in folders on your disk, and adds "
             "to-dos, databases, a whiteboard inside a note (.excalidraw files too) and version "
             "history. Any folder on the computer can be added where it sits, and a Markdown file "
-            "opened on its own is edited in place. The interface is English. What it sends over "
-            "the network: web images shown in notes (Settings > Network & Privacy turns them off), "
-            "GitHub sync to a repository you set up, and the update check (off while RustyFiles "
-            "runs it, since RustyFiles updates it). "
-            "Version 0.1.7 is the current release."
+            "opened on its own is edited in place. The interface speaks nine languages: English, "
+            "Korean, Arabic, Spanish, French, Japanese, Turkish, Vietnamese and Traditional Chinese. "
+            "What it sends over the network: web images shown in notes (Settings > Network & "
+            "Privacy turns them off), GitHub sync to a repository you set up, and the update check "
+            "(off while RustyFiles runs it, since RustyFiles updates it). "
+            "Version 0.1.8 is the current release."
         ),
         "usage": (
             "Install it and press Open: Atonacht opens on a notes folder in Documents with a Getting "
