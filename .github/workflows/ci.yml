@@ -377,7 +377,7 @@ jobs:
       # at a release (crash reports' stacks, src/crash.rs); never published.
       - name: Upload Linux debug symbols
         if: steps.filter.outputs.skip != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64-symbols
           path: |
@@ -394,7 +394,7 @@ jobs:
 
       - name: Upload .deb
         if: steps.filter.outputs.skip != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-x86_64-deb
           path: dist/linux/*.deb*
