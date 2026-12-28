@@ -483,6 +483,7 @@ pub fn material() -> Option<Material> {
 }
 
 /// HyperGlass' four look numbers while the material is `glass`.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn glass() -> Option<[f32; 4]> {
     active().and_then(|a| a.glass)
 }
