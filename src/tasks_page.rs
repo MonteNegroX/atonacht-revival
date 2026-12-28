@@ -464,10 +464,18 @@ impl Workspace {
 }
 
 /// Which note a task came from, as `Daily notes/2026-12-08`.
-/// A date as the row shows it: `8 Dec`, not the file's `2026-12-08`.
+/// A date as the row shows it: `8 Dec` (or `12월 8일` in Korean), not the file's `2026-12-08`.
 fn short_date(due: &str) -> String {
     match Date::parse(due) {
-        Some(d) => d.short_long().split(", ").nth(1).unwrap_or(due).to_string(),
+        Some(d) => match crate::settings::lang() {
+            crate::settings::Lang::Ko => format!("{}월 {}일", d.m, d.d),
+            crate::settings::Lang::En => d
+                .short_long()
+                .split(", ")
+                .nth(1)
+                .unwrap_or(due)
+                .to_string(),
+        },
         None => due.to_string(),
     }
 }

@@ -305,6 +305,14 @@ impl BoardView {
         let mut app = AppState::default();
         app.apply_exported(&board.app);
         prefs::load(&mut app);
+        // An interface in Korean will likely write CJK on boards: start fetching Xiaolai
+        // quietly so it is ready before the first such text (docs/FONTS.md, #618).
+        if crate::settings::lang() == crate::settings::Lang::Ko {
+            crate::font_downloads::want(
+                crate::font_downloads::XIAOLAI,
+                crate::font_downloads::Mode::Fetch,
+            );
+        }
         let kept = kept.filter(|k| *k.board == *board);
         let bd = Arc::unwrap_or_clone(board);
         let (elements, files, history) = match kept {

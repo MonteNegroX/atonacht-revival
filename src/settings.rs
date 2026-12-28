@@ -1600,8 +1600,10 @@ fn key_family(key: &str, cx: &App) -> Option<String> {
 /// for Chinese, Japanese and Korean, the Latin ones first otherwise.
 fn class_order(lang: Lang) -> [crate::font_classes::Class; 8] {
     use crate::font_classes::Class::*;
-    let _ = lang;
-    [LatinSans, LatinSerif, Mono, Hei, Song, Kai, Yuan, Other]
+    match lang {
+        Lang::Ko => [Hei, Song, Kai, Yuan, Mono, LatinSerif, LatinSans, Other],
+        Lang::En => [LatinSans, LatinSerif, Mono, Hei, Song, Kai, Yuan, Other],
+    }
 }
 
 /// What a row's font is (a download's from the catalog).

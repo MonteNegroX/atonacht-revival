@@ -249,7 +249,10 @@ pub trait TipExt: Sized {
         let text = crate::settings::label(text);
         let label = match keys {
             // the language's own brackets: full-width in Chinese and Japanese, close in Korean, spaced elsewhere
-            Some(k) => format!("{text} ({k})"),
+            Some(k) => match crate::settings::lang() {
+                crate::settings::Lang::Ko => format!("{text}({k})"),
+                _ => format!("{text} ({k})"),
+            },
             None => text.to_string(),
         };
         self.tip_label(label, TipSide::Below)
