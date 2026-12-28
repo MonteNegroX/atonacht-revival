@@ -1,4 +1,4 @@
-//! Interface localization (i18n) framework: English (`en`) and Korean (`ko`).
+//! Interface localization (i18n) framework: English (`en`), Korean (`ko`) and Arabic (`ar`).
 //!
 //! Translation tables live in per-language submodules (e.g. `src/l10n/ko.rs`) as
 //! UTF-8 byte-sorted static slices looked up via binary search (`O(log n)` with
@@ -7,7 +7,12 @@
 //! Adding a new language only requires:
 //! 1. Adding a variant to `settings::Lang` and its locale mapping in `parse_locale`.
 //! 2. Adding a sorted `pub const TABLE: &[(&str, &str)]` submodule and wiring it in `lookup`.
+//!
+//! Values may use CLDR plural forms `{name|zero:…|one:…|two:…|few:…|many:…|other:…}`:
+//! `#` stands for the number the placeholder held, and an arm a language lacks falls
+//! back to `other`.
 
+pub mod ar;
 pub mod ko;
 
 use crate::settings::Lang;
@@ -38,6 +43,7 @@ pub fn lookup(lang: Lang, key: &str) -> Option<&'static str> {
     let table = match lang {
         Lang::En => return None,
         Lang::Ko => ko::TABLE,
+        Lang::Ar => ar::TABLE,
     };
     table
         .binary_search_by_key(&key, |(k, _)| *k)
@@ -152,8 +158,15 @@ fn parse_template(tpl: &str) -> ParsedTemplate<'_> {
 
 /// Extract runtime values from `rendered` (produced by formatting `source_tpl`)
 /// and refill them into `target_tpl`. Supports positional `{}`, indexed `{0}`,
-/// named `{name}` / `{name:fmt}`, consecutive placeholders `{}{}`, and `{{`/`}}`.
-pub fn format_template(source_tpl: &str, rendered: &str, target_tpl: &str) -> Option<String> {
+/// named `{name}` / `{name:fmt}`, consecutive placeholders `{}{}`, `{{`/`}}`, and
+/// CLDR plural forms `{name|zero:…|one:…|two:…|few:…|many:…|other:…}`, where `#`
+/// stands for the number the placeholder held.
+pub fn format_template(
+    lang: Lang,
+    source_tpl: &str,
+    rendered: &str,
+    target_tpl: &str,
+) -> Option<String> {
     let parsed = parse_template(source_tpl);
     let n = parsed.placeholders.len();
     if n == 0 {
@@ -197,6 +210,10 @@ pub fn format_template(source_tpl: &str, rendered: &str, target_tpl: &str) -> Op
             && let Some(end) = after_open.find('}')
         {
             let spec = &after_open[..end];
+            let (spec, plural) = match spec.split_once('|') {
+                Some((name, forms)) => (name, Some(forms)),
+                None => (spec, None),
+            };
             let name = spec.split(':').next().unwrap_or("");
             let val = if name.is_empty() {
                 let v = values.get(pos_idx).copied()?;
@@ -211,7 +228,10 @@ pub fn format_template(source_tpl: &str, rendered: &str, target_tpl: &str) -> Op
                 pos_idx += 1;
                 v
             };
-            out.push_str(val);
+            match plural.and_then(|forms| plural_arm(forms, plural_category(lang, val))) {
+                Some(text) => out.push_str(&text.replace('#', val)),
+                None => out.push_str(val),
+            }
             t_rest = &after_open[end + 1..];
             continue;
         }
@@ -220,6 +240,60 @@ pub fn format_template(source_tpl: &str, rendered: &str, target_tpl: &str) -> Op
         t_rest = &t_rest[ch.len_utf8()..];
     }
     Some(out)
+}
+
+/// The `category:text` arm of a plural form that fits; an absent category falls back
+/// to `other`.
+fn plural_arm<'a>(forms: &'a str, category: &str) -> Option<&'a str> {
+    let mut other = None;
+    for arm in forms.split('|') {
+        let Some((cat, text)) = arm.split_once(':') else {
+            continue;
+        };
+        if cat == category {
+            return Some(text);
+        }
+        if cat == "other" {
+            other = Some(text);
+        }
+    }
+    other
+}
+
+/// CLDR cardinal plural category of the number a placeholder held, for `lang`.
+fn plural_category(lang: Lang, value: &str) -> &'static str {
+    let n: f64 = value.trim().parse().unwrap_or(-1.0);
+    if n < 0.0 || n.fract() != 0.0 {
+        return "other";
+    }
+    let n = n as i64;
+    match lang {
+        Lang::Ar => {
+            if n == 0 {
+                "zero"
+            } else if n == 1 {
+                "one"
+            } else if n == 2 {
+                "two"
+            } else {
+                let m = n % 100;
+                if (3..=10).contains(&m) {
+                    "few"
+                } else if (11..=99).contains(&m) {
+                    "many"
+                } else {
+                    "other"
+                }
+            }
+        }
+        _ => {
+            if n == 1 {
+                "one"
+            } else {
+                "other"
+            }
+        }
+    }
 }
 
 fn unescape_braces(s: &str) -> String {
@@ -247,6 +321,7 @@ pub fn parse_locale(locale: &str) -> Option<Lang> {
         .to_ascii_lowercase();
     match primary.as_str() {
         "ko" | "kor" => Some(Lang::Ko),
+        "ar" | "ara" => Some(Lang::Ar),
         "en" | "eng" => Some(Lang::En),
         _ => None,
     }
@@ -261,6 +336,7 @@ pub fn system_lang() -> Lang {
         let lang_id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
         match lang_id & 0x3ff {
             0x12 => return Lang::Ko, // LANG_KOREAN
+            0x01 => return Lang::Ar, // LANG_ARABIC
             0x09 => return Lang::En, // LANG_ENGLISH
             _ => {}
         }
@@ -291,7 +367,13 @@ mod tests {
                 && let Some(end) = after_open.find('}')
             {
                 let spec = &after_open[..end];
-                let name = spec.split(':').next().unwrap_or("");
+                let name = spec
+                    .split('|')
+                    .next()
+                    .unwrap_or("")
+                    .split(':')
+                    .next()
+                    .unwrap_or("");
                 out.push(name.to_string());
                 rest = &after_open[end + 1..];
                 continue;
@@ -302,44 +384,52 @@ mod tests {
         out
     }
 
+    fn tables() -> [(&'static str, Lang, &'static [(&'static str, &'static str)]); 2] {
+        [("ko", Lang::Ko, ko::TABLE), ("ar", Lang::Ar, ar::TABLE)]
+    }
+
     #[test]
-    fn ko_table_is_strictly_sorted_and_unique() {
-        assert!(!ko::TABLE.is_empty(), "Korean table must not be empty");
-        for pair in ko::TABLE.windows(2) {
-            let (k1, _) = pair[0];
-            let (k2, _) = pair[1];
-            assert!(
-                k1 < k2,
-                "ko::TABLE is not strictly sorted: {k1:?} >= {k2:?}"
-            );
-        }
-        for &(k, v) in ko::TABLE {
-            assert!(!k.is_empty(), "empty key in ko::TABLE");
-            assert!(!v.is_empty(), "empty Korean translation for key: {k:?}");
-            assert_eq!(lookup(Lang::Ko, k), Some(v));
+    fn tables_are_strictly_sorted_and_unique() {
+        for (name, lang, table) in tables() {
+            assert!(!table.is_empty(), "{name} table must not be empty");
+            for pair in table.windows(2) {
+                let (k1, _) = pair[0];
+                let (k2, _) = pair[1];
+                assert!(
+                    k1 < k2,
+                    "{name}::TABLE is not strictly sorted: {k1:?} >= {k2:?}"
+                );
+            }
+            for &(k, v) in table {
+                assert!(!k.is_empty(), "empty key in {name}::TABLE");
+                assert!(!v.is_empty(), "empty {name} translation for key: {k:?}");
+                assert_eq!(lookup(lang, k), Some(v));
+            }
         }
     }
 
     #[test]
-    fn ko_table_placeholders_match_source_keys() {
-        for &(zh, ko) in ko::TABLE {
-            let mut src_ph = extract_placeholders(zh);
-            let mut dst_ph = extract_placeholders(ko);
-            assert_eq!(
-                src_ph.len(),
-                dst_ph.len(),
-                "placeholder count mismatch for {zh:?} -> {ko:?}"
-            );
-            let dst_is_indexed = !dst_ph.is_empty()
-                && dst_ph.iter().all(|p| p.parse::<usize>().is_ok())
-                && src_ph.iter().all(|p| p.is_empty());
-            if !dst_is_indexed {
-                src_ph.sort();
-                dst_ph.sort();
+    fn table_placeholders_match_source_keys() {
+        for (name, _, table) in tables() {
+            for &(zh, value) in table {
+                let mut src_ph = extract_placeholders(zh);
+                let mut dst_ph = extract_placeholders(value);
                 assert_eq!(
-                    src_ph, dst_ph,
-                    "placeholder names mismatch for {zh:?} -> {ko:?}"
+                    src_ph.len(),
+                    dst_ph.len(),
+                    "placeholder count mismatch in {name} for {zh:?} -> {value:?}"
                 );
+                let dst_is_indexed = !dst_ph.is_empty()
+                    && dst_ph.iter().all(|p| p.parse::<usize>().is_ok())
+                    && src_ph.iter().all(|p| p.is_empty());
+                if !dst_is_indexed {
+                    src_ph.sort();
+                    dst_ph.sort();
+                    assert_eq!(
+                        src_ph, dst_ph,
+                        "placeholder names mismatch in {name} for {zh:?} -> {value:?}"
+                    );
+                }
             }
         }
     }
@@ -360,6 +450,9 @@ mod tests {
         for tag in ["en", "en-US", "en_GB.UTF-8", "EN", "en-AU@posix"] {
             assert_eq!(parse_locale(tag), Some(Lang::En), "{tag}");
         }
+        for tag in ["ar", "ar-EG", "ar_SA.UTF-8", "AR", "ara", "ar-Arab-EG"] {
+            assert_eq!(parse_locale(tag), Some(Lang::Ar), "{tag}");
+        }
         for tag in [
             "",
             "   ",
@@ -378,15 +471,21 @@ mod tests {
     #[test]
     fn format_template_handles_positional_named_consecutive_and_reordered() {
         assert_eq!(
-            format_template("共 {} 条记录", "共 42 条记录", "총 {}개 레코드"),
+            format_template(Lang::Ko, "共 {} 条记录", "共 42 条记录", "총 {}개 레코드"),
             Some("총 42개 레코드".into())
         );
         assert_eq!(
-            format_template("{y}年{mo}月{d}日", "2026年12月27日", "{y}년 {mo}월 {d}일"),
+            format_template(
+                Lang::Ko,
+                "{y}年{mo}月{d}日",
+                "2026年12月27日",
+                "{y}년 {mo}월 {d}일"
+            ),
             Some("2026년 12월 27일".into())
         );
         assert_eq!(
             format_template(
+                Lang::Ko,
                 "{mo}月{d}日 {h:02}:{mi:02}",
                 "12月27日 09:05",
                 "{mo}월 {d}일 {h:02}:{mi:02}"
@@ -395,6 +494,7 @@ mod tests {
         );
         assert_eq!(
             format_template(
+                Lang::Ko,
                 ".base 里有 {} 项没有用上：{}{}",
                 ".base 里有 2 项没有用上：foo, bar",
                 ".base의 {}개 항목을 사용하지 않았습니다: {}{}"
@@ -402,16 +502,52 @@ mod tests {
             Some(".base의 2개 항목을 사용하지 않았습니다: foo, bar".into())
         );
         assert_eq!(
-            format_template("{} 中的 {}", "문서 中的 항목", "{1} ({0})"),
+            format_template(Lang::Ko, "{} 中的 {}", "문서 中的 항목", "{1} ({0})"),
             Some("항목 (문서)".into())
         );
         assert_eq!(
             format_template(
+                Lang::Ko,
                 "从「{}」移动到",
                 "从「Obsidian Vault」移动到",
                 "‘{}’에서 이동"
             ),
             Some("‘Obsidian Vault’에서 이동".into())
+        );
+    }
+
+    #[test]
+    fn arabic_plural_forms_pick_the_cldr_category() {
+        let tpl = "{|zero:بلا مستندات|one:مستند واحد|two:مستندان|few:# مستندات|many:# مستندًا|other:# مستند}";
+        for (n, want) in [
+            (0, "بلا مستندات"),
+            (1, "مستند واحد"),
+            (2, "مستندان"),
+            (3, "3 مستندات"),
+            (11, "11 مستندًا"),
+            (100, "100 مستند"),
+        ] {
+            let rendered = format!("{n} 篇");
+            assert_eq!(
+                format_template(Lang::Ar, "{} 篇", &rendered, tpl).as_deref(),
+                Some(want),
+                "{n}"
+            );
+        }
+        // A named count, and an arm the language lacks falling back to `other`.
+        assert_eq!(
+            format_template(
+                Lang::Ar,
+                "{n} 条回复",
+                "2 条回复",
+                "{n|one:رد واحد|two:ردّان|other:# رد}"
+            )
+            .as_deref(),
+            Some("ردّان")
+        );
+        assert_eq!(
+            format_template(Lang::Ko, "{} 篇", "7 篇", tpl).as_deref(),
+            Some("7 مستند")
         );
     }
 
@@ -431,28 +567,7 @@ mod tests {
     }
 
     #[test]
-    fn ko_table_covers_menus_tr_and_settings_text_calls() {
-        let mut missing = Vec::new();
-        let mut check = |key: &str| {
-            if key.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
-                && lookup(Lang::Ko, key).is_none()
-            {
-                missing.push(key.to_string());
-            }
-        };
-        for item in crate::editor::menus::SLASH_ITEMS {
-            check(item.label);
-        }
-        for item in crate::editor::menus::TURN_ITEMS {
-            check(item.label);
-            check(item.tip);
-            if let Some(md) = item.md {
-                check(md);
-            }
-        }
-        for group in crate::editor::menus::GROUPS {
-            check(group.title);
-        }
+    fn tables_cover_menus_tr_and_settings_text_calls() {
         let text_pat = regex::Regex::new(r#"settings::(?:text|label)\("([^"\\]*)""#).unwrap();
         let tr_pat = regex::Regex::new(
             r#"(?:^|[^a-zA-Z0-9_])(?:tr|localized_format!)\(\s*"([^"\\]*)"\s*,\s*"([^"\\]*)""#,
@@ -520,29 +635,52 @@ mod tests {
                 }
             }
         }
-        let mut seen = HashSet::new();
-        walk(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &text_pat,
-            &tr_pat,
-            &test_mod_pat,
-            &mut seen,
-        );
-        for k in seen {
-            check(&k);
+        for (name, lang, _) in tables() {
+            let mut missing = Vec::new();
+            let mut check = |key: &str| {
+                if key.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+                    && lookup(lang, key).is_none()
+                {
+                    missing.push(key.to_string());
+                }
+            };
+            for item in crate::editor::menus::SLASH_ITEMS {
+                check(item.label);
+            }
+            for item in crate::editor::menus::TURN_ITEMS {
+                check(item.label);
+                check(item.tip);
+                if let Some(md) = item.md {
+                    check(md);
+                }
+            }
+            for group in crate::editor::menus::GROUPS {
+                check(group.title);
+            }
+            let mut seen = HashSet::new();
+            walk(
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+                &text_pat,
+                &tr_pat,
+                &test_mod_pat,
+                &mut seen,
+            );
+            for k in seen {
+                check(&k);
+            }
+            missing.sort();
+            missing.dedup();
+            assert!(
+                missing.is_empty(),
+                "Missing {name} translations ({}): {:?}",
+                missing.len(),
+                &missing[..missing.len().min(20)]
+            );
         }
-        missing.sort();
-        missing.dedup();
-        assert!(
-            missing.is_empty(),
-            "Missing Korean translations ({}): {:?}",
-            missing.len(),
-            &missing[..missing.len().min(20)]
-        );
     }
 
     #[test]
-    fn every_ko_key_exists_in_source() {
+    fn every_table_key_exists_in_source() {
         fn walk(dir: &std::path::Path, out: &mut String) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
@@ -559,15 +697,17 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         walk(&root.join("src"), &mut source);
         walk(&root.join("crates/core/src"), &mut source);
-        let stale: Vec<_> = ko::TABLE
-            .iter()
-            .map(|(zh, _)| *zh)
-            .filter(|zh| !source.contains(&format!("\"{}\"", zh.escape_debug())))
-            .collect();
-        assert!(
-            stale.is_empty(),
-            "Stale ko::TABLE keys not in source: {stale:#?}"
-        );
+        for (name, _, table) in tables() {
+            let stale: Vec<_> = table
+                .iter()
+                .map(|(zh, _)| *zh)
+                .filter(|zh| !source.contains(&format!("\"{}\"", zh.escape_debug())))
+                .collect();
+            assert!(
+                stale.is_empty(),
+                "Stale {name}::TABLE keys not in source: {stale:#?}"
+            );
+        }
     }
 
     #[test]

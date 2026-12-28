@@ -52,21 +52,23 @@ pub fn feishu() -> bool {
 pub(crate) fn set_base(feishu: bool) {
     FEISHU.store(feishu, Ordering::Relaxed);
 }
-/// 界面语言: English (`en`) and Korean (`ko`).
+/// 界面语言: English (`en`), Korean (`ko`) and Arabic (`ar`).
 /// A saved preference index outside `ALL` falls back to English in `lang()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
     En,
     Ko,
+    Ar,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 2] = [Lang::En, Lang::Ko];
+    pub const ALL: [Lang; 3] = [Lang::En, Lang::Ko, Lang::Ar];
     /// The `language` preference value.
     pub fn code(self) -> &'static str {
         match self {
             Lang::En => "en",
             Lang::Ko => "ko",
+            Lang::Ar => "ar",
         }
     }
 }
@@ -161,7 +163,7 @@ pub fn localized(
     match lang {
         Lang::En => en(),
         l => crate::l10n::lookup(l, template)
-            .and_then(|translated| crate::l10n::format_template(template, &zh(), translated))
+            .and_then(|translated| crate::l10n::format_template(l, template, &zh(), translated))
             .unwrap_or_else(en),
     }
 }
@@ -1600,7 +1602,7 @@ fn class_order(lang: Lang) -> [crate::font_classes::Class; 8] {
     use crate::font_classes::Class::*;
     match lang {
         Lang::Ko => [Hei, Song, Kai, Yuan, Mono, LatinSerif, LatinSans, Other],
-        Lang::En => [LatinSans, LatinSerif, Mono, Hei, Song, Kai, Yuan, Other],
+        Lang::En | Lang::Ar => [LatinSans, LatinSerif, Mono, Hei, Song, Kai, Yuan, Other],
     }
 }
 
@@ -1639,6 +1641,9 @@ fn folded(i: &crate::font_classes::Info, lang: Lang) -> bool {
     if lang == Lang::Ko && i.hangul && !i.symbol {
         return false;
     }
+    if lang == Lang::Ar && i.arabic && !i.symbol {
+        return false;
+    }
     i.symbol || i.other_lang
 }
 
@@ -1659,6 +1664,15 @@ fn rank(i: &crate::font_classes::Info, lang: Lang) -> u8 {
                 0
             } else {
                 1
+            }
+        }
+        Lang::Ar => {
+            if i.arabic {
+                0
+            } else if i.latin {
+                1
+            } else {
+                2
             }
         }
     }
@@ -4225,15 +4239,17 @@ impl Workspace {
                             0
                         } else if lang_for_locale(raw) == Some(Lang::Ko) {
                             2
+                        } else if lang_for_locale(raw) == Some(Lang::Ar) {
+                            3
                         } else {
                             1
                         };
                         segmented(
                             "pref-lang",
-                            &[tr("跟随系统", "System"), "English", "한국어"],
+                            &[tr("跟随系统", "System"), "English", "한국어", "العربية"],
                             sel,
                             |w, i, cx| {
-                                let next = ["", "en", "ko"][i];
+                                let next = ["", "en", "ko", "ar"][i];
                                 w.set_pref(|p| p.set_lang_pref(next), cx);
                             },
                             cx,

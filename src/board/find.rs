@@ -319,6 +319,10 @@ pub(crate) fn panel(
                 format!("{} / {n}개 결과", f + 1)
             }
             (crate::settings::Lang::Ko, _) => format!("{n}개 결과"),
+            (crate::settings::Lang::Ar, Some(f)) if f > -1 => {
+                format!("{} / {n} نتائج", f + 1)
+            }
+            (crate::settings::Lang::Ar, _) => format!("{n} نتائج"),
             (_, Some(f)) if f > -1 => {
                 let results = if n == 1 { "result" } else { "results" };
                 format!("{} / {n} {results}", f + 1)

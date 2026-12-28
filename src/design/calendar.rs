@@ -124,6 +124,7 @@ impl RenderOnce for Calendar {
                     .child(match crate::settings::lang() {
                         crate::settings::Lang::Ko => format!("{vy}년 {vm}월"),
                         crate::settings::Lang::En => format!("{} {vy}", month_name(vm)),
+                        crate::settings::Lang::Ar => format!("{} {vy}", month_name_ar(vm)),
                     }),
             )
             .child(
@@ -141,6 +142,7 @@ impl RenderOnce for Calendar {
         let shift = usize::from(self.monday);
         let ko = ["일", "월", "화", "수", "목", "금", "토"];
         let en = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+        let ar = ["ح", "ن", "ث", "ر", "خ", "ج", "س"];
         let mut grid =
             div()
                 .mt(px(16.))
@@ -159,6 +161,7 @@ impl RenderOnce for Calendar {
                         .child(match crate::settings::lang() {
                             crate::settings::Lang::Ko => ko[(i + shift) % 7],
                             crate::settings::Lang::En => en[(i + shift) % 7],
+                            crate::settings::Lang::Ar => ar[(i + shift) % 7],
                         })
                 })));
         for w in 0..6 {
@@ -215,6 +218,23 @@ impl RenderOnce for Calendar {
             .child(caption)
             .child(grid)
     }
+}
+
+fn month_name_ar(m: u32) -> &'static str {
+    [
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ][(m.clamp(1, 12) - 1) as usize]
 }
 
 fn month_name(m: u32) -> &'static str {

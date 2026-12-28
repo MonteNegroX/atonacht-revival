@@ -472,9 +472,27 @@ fn short_date(due: &str) -> String {
             crate::settings::Lang::En => {
                 d.short_long().split(", ").nth(1).unwrap_or(due).to_string()
             }
+            crate::settings::Lang::Ar => format!("{} {}", d.d, month_name_ar(d.m)),
         },
         None => due.to_string(),
     }
+}
+
+fn month_name_ar(m: u32) -> &'static str {
+    [
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ][(m.clamp(1, 12) - 1) as usize]
 }
 
 /// 日历 and 看板, over the same scan as the list: one dataset, three ways to see
@@ -571,6 +589,7 @@ impl Workspace {
             .border_b(px(1.))
             .border_color(Theme::line_divider());
         const DAY_NAMES_KO: [&str; 7] = ["월", "화", "수", "목", "금", "토", "일"];
+        const DAY_NAMES_AR: [&str; 7] = ["إثن", "ثلا", "أرب", "خمي", "جمع", "سبت", "أحد"];
         for (i, d) in DAY_NAMES.iter().enumerate() {
             head = head.child(
                 div()
@@ -581,6 +600,7 @@ impl Workspace {
                     .child(match crate::settings::lang() {
                         crate::settings::Lang::Ko => DAY_NAMES_KO[i],
                         crate::settings::Lang::En => &d[..3],
+                        crate::settings::Lang::Ar => DAY_NAMES_AR[i],
                     }),
             );
         }
@@ -708,6 +728,7 @@ impl Workspace {
                         .child(match crate::settings::lang() {
                             crate::settings::Lang::Ko => format!("{y}년 {m}월"),
                             crate::settings::Lang::En => format!("{month_name} {y}"),
+                            crate::settings::Lang::Ar => format!("{month_name} {y}"),
                         }),
                 )
                 .child(
@@ -782,6 +803,9 @@ impl Workspace {
                                         format!("{}년 {}월 {}일", day.y, day.m, day.d)
                                     }
                                     crate::settings::Lang::En => day.long(),
+                                    crate::settings::Lang::Ar => {
+                                        format!("{} {} {}", day.d, month_name_ar(day.m), day.y)
+                                    }
                                 }),
                         )
                         .when(n_day > 0, |d| {
