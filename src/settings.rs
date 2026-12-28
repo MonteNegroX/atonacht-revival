@@ -52,23 +52,46 @@ pub fn feishu() -> bool {
 pub(crate) fn set_base(feishu: bool) {
     FEISHU.store(feishu, Ordering::Relaxed);
 }
-/// 界面语言: English (`en`), Korean (`ko`) and Arabic (`ar`).
+/// 界面语言: English (`en`), Korean (`ko`), Arabic (`ar`), Spanish (`es`), French (`fr`),
+/// Japanese (`ja`), Turkish (`tr`), Vietnamese (`vi`) and Traditional Chinese (`zh-TW`).
 /// A saved preference index outside `ALL` falls back to English in `lang()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
     En,
     Ko,
     Ar,
+    Es,
+    Fr,
+    Ja,
+    Tr,
+    Vi,
+    ZhTw,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 3] = [Lang::En, Lang::Ko, Lang::Ar];
+    pub const ALL: [Lang; 9] = [
+        Lang::En,
+        Lang::Ko,
+        Lang::Ar,
+        Lang::Es,
+        Lang::Fr,
+        Lang::Ja,
+        Lang::Tr,
+        Lang::Vi,
+        Lang::ZhTw,
+    ];
     /// The `language` preference value.
     pub fn code(self) -> &'static str {
         match self {
             Lang::En => "en",
             Lang::Ko => "ko",
             Lang::Ar => "ar",
+            Lang::Es => "es",
+            Lang::Fr => "fr",
+            Lang::Ja => "ja",
+            Lang::Tr => "tr",
+            Lang::Vi => "vi",
+            Lang::ZhTw => "zh-TW",
         }
     }
 }
@@ -709,7 +732,7 @@ impl Preferences {
         // Kept true (not Chinese) so older builds and the CLI do not misread non-English as zh.
         self.english = true;
     }
-    /// Sets the stored language preference: `""` (System), `"en"` (English), or `"ko"` (Korean).
+    /// Sets the stored language preference: `""` (System) or a `Lang::code()`.
     pub fn set_lang_pref(&mut self, pref: &str) {
         self.language = pref.into();
         self.english = true;
@@ -1601,8 +1624,12 @@ fn key_family(key: &str, cx: &App) -> Option<String> {
 fn class_order(lang: Lang) -> [crate::font_classes::Class; 8] {
     use crate::font_classes::Class::*;
     match lang {
-        Lang::Ko => [Hei, Song, Kai, Yuan, Mono, LatinSerif, LatinSans, Other],
-        Lang::En | Lang::Ar => [LatinSans, LatinSerif, Mono, Hei, Song, Kai, Yuan, Other],
+        Lang::Ko | Lang::Ja | Lang::ZhTw => {
+            [Hei, Song, Kai, Yuan, Mono, LatinSerif, LatinSans, Other]
+        }
+        Lang::En | Lang::Ar | Lang::Es | Lang::Fr | Lang::Tr | Lang::Vi => {
+            [LatinSans, LatinSerif, Mono, Hei, Song, Kai, Yuan, Other]
+        }
     }
 }
 
@@ -1644,6 +1671,9 @@ fn folded(i: &crate::font_classes::Info, lang: Lang) -> bool {
     if lang == Lang::Ar && i.arabic && !i.symbol {
         return false;
     }
+    if lang == Lang::Ja && i.kana && !i.symbol {
+        return false;
+    }
     i.symbol || i.other_lang
 }
 
@@ -1673,6 +1703,31 @@ fn rank(i: &crate::font_classes::Info, lang: Lang) -> u8 {
                 1
             } else {
                 2
+            }
+        }
+        Lang::Ja => {
+            if i.kana {
+                0
+            } else if i.latin {
+                1
+            } else {
+                2
+            }
+        }
+        Lang::ZhTw => {
+            if i.han > 0. && i.trad {
+                0
+            } else if i.han > 0. || i.latin {
+                1
+            } else {
+                2
+            }
+        }
+        Lang::Es | Lang::Fr | Lang::Tr | Lang::Vi => {
+            if i.latin {
+                0
+            } else {
+                1
             }
         }
     }
@@ -4237,19 +4292,28 @@ impl Workspace {
                             || raw.eq_ignore_ascii_case("auto")
                         {
                             0
-                        } else if lang_for_locale(raw) == Some(Lang::Ko) {
-                            2
-                        } else if lang_for_locale(raw) == Some(Lang::Ar) {
-                            3
                         } else {
-                            1
+                            lang_for_locale(raw)
+                                .and_then(|l| Lang::ALL.iter().position(|&x| x == l))
+                                .map_or(1, |i| i + 1)
                         };
-                        segmented(
+                        self.select(
                             "pref-lang",
-                            &[tr("跟随系统", "System"), "English", "한국어", "العربية"],
+                            vec![
+                                tr("跟随系统", "System"),
+                                "English",
+                                "한국어",
+                                "العربية",
+                                "Español",
+                                "Français",
+                                "日本語",
+                                "Türkçe",
+                                "Tiếng Việt",
+                                "繁體中文",
+                            ],
                             sel,
                             |w, i, cx| {
-                                let next = ["", "en", "ko", "ar"][i];
+                                let next = ["", "en", "ko", "ar", "es", "fr", "ja", "tr", "vi", "zh-TW"][i];
                                 w.set_pref(|p| p.set_lang_pref(next), cx);
                             },
                             cx,
@@ -6639,7 +6703,14 @@ mod preference_tests {
             (r#"{"english":true,"language":"en-US"}"#, Lang::En),
             (r#"{"english":true,"language":"ko"}"#, Lang::Ko),
             (r#"{"english":false,"language":"ko-KR"}"#, Lang::Ko),
-            (r#"{"english":true,"language":"zh-TW"}"#, Lang::En),
+            (r#"{"english":true,"language":"ar"}"#, Lang::Ar),
+            (r#"{"english":true,"language":"es-ES"}"#, Lang::Es),
+            (r#"{"english":true,"language":"fr"}"#, Lang::Fr),
+            (r#"{"english":true,"language":"ja"}"#, Lang::Ja),
+            (r#"{"english":true,"language":"tr"}"#, Lang::Tr),
+            (r#"{"english":true,"language":"vi"}"#, Lang::Vi),
+            (r#"{"english":true,"language":"zh-TW"}"#, Lang::ZhTw),
+            (r#"{"english":true,"language":"zh-CN"}"#, Lang::En),
             (r#"{"english":true,"language":"xx"}"#, Lang::En),
         ] {
             let saved: Preferences = serde_json::from_str(json).unwrap();
@@ -6671,10 +6742,14 @@ mod preference_tests {
             ("ko_KR.UTF-8", Some(Lang::Ko)),
             ("en_US.UTF-8", Some(Lang::En)),
             ("en-GB", Some(Lang::En)),
-            ("zh-TW", None),
+            ("zh-TW", Some(Lang::ZhTw)),
+            ("zh-Hant", Some(Lang::ZhTw)),
             ("zh-CN", None),
-            ("fr_FR.UTF-8", None),
-            ("tr-TR", None),
+            ("fr_FR.UTF-8", Some(Lang::Fr)),
+            ("tr-TR", Some(Lang::Tr)),
+            ("es-ES", Some(Lang::Es)),
+            ("ja-JP", Some(Lang::Ja)),
+            ("vi-VN", Some(Lang::Vi)),
             ("C.UTF-8", None),
         ] {
             assert_eq!(lang_for_locale(tag), expected, "{tag}");

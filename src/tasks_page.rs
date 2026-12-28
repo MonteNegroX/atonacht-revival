@@ -473,6 +473,10 @@ fn short_date(due: &str) -> String {
                 d.short_long().split(", ").nth(1).unwrap_or(due).to_string()
             }
             crate::settings::Lang::Ar => format!("{} {}", d.d, month_name_ar(d.m)),
+            _ => {
+                let i = (d.m.clamp(1, 12) - 1) as usize;
+                format!("{} {}", d.d, crate::settings::tr(MONTHS_ZH[i], MONTHS[i]))
+            }
         },
         None => due.to_string(),
     }
@@ -590,6 +594,12 @@ impl Workspace {
             .border_color(Theme::line_divider());
         const DAY_NAMES_KO: [&str; 7] = ["월", "화", "수", "목", "금", "토", "일"];
         const DAY_NAMES_AR: [&str; 7] = ["إثن", "ثلا", "أرب", "خمي", "جمع", "سبت", "أحد"];
+        const DAY_NAMES_ES: [&str; 7] = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+        const DAY_NAMES_FR: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+        const DAY_NAMES_JA: [&str; 7] = ["月", "火", "水", "木", "金", "土", "日"];
+        const DAY_NAMES_TR: [&str; 7] = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+        const DAY_NAMES_VI: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+        const DAY_NAMES_ZT: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
         for (i, d) in DAY_NAMES.iter().enumerate() {
             head = head.child(
                 div()
@@ -601,6 +611,12 @@ impl Workspace {
                         crate::settings::Lang::Ko => DAY_NAMES_KO[i],
                         crate::settings::Lang::En => &d[..3],
                         crate::settings::Lang::Ar => DAY_NAMES_AR[i],
+                        crate::settings::Lang::Es => DAY_NAMES_ES[i],
+                        crate::settings::Lang::Fr => DAY_NAMES_FR[i],
+                        crate::settings::Lang::Ja => DAY_NAMES_JA[i],
+                        crate::settings::Lang::Tr => DAY_NAMES_TR[i],
+                        crate::settings::Lang::Vi => DAY_NAMES_VI[i],
+                        crate::settings::Lang::ZhTw => DAY_NAMES_ZT[i],
                     }),
             );
         }
@@ -727,8 +743,7 @@ impl Workspace {
                         .text_color(Theme::text_caption())
                         .child(match crate::settings::lang() {
                             crate::settings::Lang::Ko => format!("{y}년 {m}월"),
-                            crate::settings::Lang::En => format!("{month_name} {y}"),
-                            crate::settings::Lang::Ar => format!("{month_name} {y}"),
+                            _ => format!("{month_name} {y}"),
                         }),
                 )
                 .child(
@@ -806,6 +821,7 @@ impl Workspace {
                                     crate::settings::Lang::Ar => {
                                         format!("{} {} {}", day.d, month_name_ar(day.m), day.y)
                                     }
+                                    _ => format!("{} {} {}", day.d, month_name, day.y),
                                 }),
                         )
                         .when(n_day > 0, |d| {

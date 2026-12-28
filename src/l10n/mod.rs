@@ -1,4 +1,6 @@
-//! Interface localization (i18n) framework: English (`en`), Korean (`ko`) and Arabic (`ar`).
+//! Interface localization (i18n) framework: English (`en`), Korean (`ko`), Arabic (`ar`),
+//! Spanish (`es`), French (`fr`), Japanese (`ja`), Turkish (`tr`), Vietnamese (`vi`) and
+//! Traditional Chinese (`zh-TW`).
 //!
 //! Translation tables live in per-language submodules (e.g. `src/l10n/ko.rs`) as
 //! UTF-8 byte-sorted static slices looked up via binary search (`O(log n)` with
@@ -13,7 +15,13 @@
 //! back to `other`.
 
 pub mod ar;
+pub mod es;
+pub mod fr;
+pub mod ja;
 pub mod ko;
+pub mod tr;
+pub mod vi;
+pub mod zh_tw;
 
 use crate::settings::Lang;
 
@@ -44,6 +52,12 @@ pub fn lookup(lang: Lang, key: &str) -> Option<&'static str> {
         Lang::En => return None,
         Lang::Ko => ko::TABLE,
         Lang::Ar => ar::TABLE,
+        Lang::Es => es::TABLE,
+        Lang::Fr => fr::TABLE,
+        Lang::Ja => ja::TABLE,
+        Lang::Tr => tr::TABLE,
+        Lang::Vi => vi::TABLE,
+        Lang::ZhTw => zh_tw::TABLE,
     };
     table
         .binary_search_by_key(&key, |(k, _)| *k)
@@ -286,6 +300,13 @@ fn plural_category(lang: Lang, value: &str) -> &'static str {
                 }
             }
         }
+        Lang::Fr => {
+            if n <= 1 {
+                "one"
+            } else {
+                "other"
+            }
+        }
         _ => {
             if n == 1 {
                 "one"
@@ -323,6 +344,22 @@ pub fn parse_locale(locale: &str) -> Option<Lang> {
         "ko" | "kor" => Some(Lang::Ko),
         "ar" | "ara" => Some(Lang::Ar),
         "en" | "eng" => Some(Lang::En),
+        "es" | "spa" => Some(Lang::Es),
+        "fr" | "fra" | "fre" => Some(Lang::Fr),
+        "ja" | "jpn" => Some(Lang::Ja),
+        "tr" | "tur" => Some(Lang::Tr),
+        "vi" | "vie" => Some(Lang::Vi),
+        "zh" => {
+            let tag = base.to_ascii_lowercase();
+            let traditional = tag.contains("hant")
+                || tag.contains("-tw")
+                || tag.contains("_tw")
+                || tag.contains("-hk")
+                || tag.contains("_hk")
+                || tag.contains("-mo")
+                || tag.contains("_mo");
+            traditional.then_some(Lang::ZhTw)
+        }
         _ => None,
     }
 }
@@ -338,6 +375,17 @@ pub fn system_lang() -> Lang {
             0x12 => return Lang::Ko, // LANG_KOREAN
             0x01 => return Lang::Ar, // LANG_ARABIC
             0x09 => return Lang::En, // LANG_ENGLISH
+            0x0a => return Lang::Es, // LANG_SPANISH
+            0x0c => return Lang::Fr, // LANG_FRENCH
+            0x11 => return Lang::Ja, // LANG_JAPANESE
+            0x1f => return Lang::Tr, // LANG_TURKISH
+            0x2a => return Lang::Vi, // LANG_VIETNAMESE
+            0x04 => {
+                // LANG_CHINESE: only the Traditional locales have a table
+                if matches!(lang_id, 0x0404 | 0x0c04 | 0x1404) {
+                    return Lang::ZhTw;
+                }
+            }
             _ => {}
         }
     }
@@ -384,8 +432,17 @@ mod tests {
         out
     }
 
-    fn tables() -> [(&'static str, Lang, &'static [(&'static str, &'static str)]); 2] {
-        [("ko", Lang::Ko, ko::TABLE), ("ar", Lang::Ar, ar::TABLE)]
+    fn tables() -> [(&'static str, Lang, &'static [(&'static str, &'static str)]); 8] {
+        [
+            ("ko", Lang::Ko, ko::TABLE),
+            ("ar", Lang::Ar, ar::TABLE),
+            ("es", Lang::Es, es::TABLE),
+            ("fr", Lang::Fr, fr::TABLE),
+            ("ja", Lang::Ja, ja::TABLE),
+            ("tr", Lang::Tr, tr::TABLE),
+            ("vi", Lang::Vi, vi::TABLE),
+            ("zh-TW", Lang::ZhTw, zh_tw::TABLE),
+        ]
     }
 
     #[test]
@@ -453,17 +510,25 @@ mod tests {
         for tag in ["ar", "ar-EG", "ar_SA.UTF-8", "AR", "ara", "ar-Arab-EG"] {
             assert_eq!(parse_locale(tag), Some(Lang::Ar), "{tag}");
         }
-        for tag in [
-            "",
-            "   ",
-            "zh-CN",
-            "zh-TW",
-            "ja-JP",
-            "fr_FR.UTF-8",
-            "tr-TR",
-            "C.UTF-8",
-            "system",
-        ] {
+        for tag in ["es", "es-ES", "spa", "es_MX.UTF-8"] {
+            assert_eq!(parse_locale(tag), Some(Lang::Es), "{tag}");
+        }
+        for tag in ["fr", "fr_FR.UTF-8", "fra", "fr-CA"] {
+            assert_eq!(parse_locale(tag), Some(Lang::Fr), "{tag}");
+        }
+        for tag in ["ja", "ja-JP", "jpn", "ja_JP.UTF-8"] {
+            assert_eq!(parse_locale(tag), Some(Lang::Ja), "{tag}");
+        }
+        for tag in ["tr", "tr-TR", "tur", "tr_TR.UTF-8"] {
+            assert_eq!(parse_locale(tag), Some(Lang::Tr), "{tag}");
+        }
+        for tag in ["vi", "vi-VN", "vie", "vi_VN.UTF-8"] {
+            assert_eq!(parse_locale(tag), Some(Lang::Vi), "{tag}");
+        }
+        for tag in ["zh-TW", "zh_TW.UTF-8", "zh-Hant", "zh-HK", "zh-MO"] {
+            assert_eq!(parse_locale(tag), Some(Lang::ZhTw), "{tag}");
+        }
+        for tag in ["", "   ", "zh-CN", "zh-Hans", "de-DE", "C.UTF-8", "system"] {
             assert_eq!(parse_locale(tag), None, "{tag}");
         }
     }

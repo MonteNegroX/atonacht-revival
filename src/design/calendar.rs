@@ -123,8 +123,7 @@ impl RenderOnce for Calendar {
                     .text_color(color::foreground())
                     .child(match crate::settings::lang() {
                         crate::settings::Lang::Ko => format!("{vy}년 {vm}월"),
-                        crate::settings::Lang::En => format!("{} {vy}", month_name(vm)),
-                        crate::settings::Lang::Ar => format!("{} {vy}", month_name_ar(vm)),
+                        l => format!("{} {vy}", month_name_local(l, vm)),
                     }),
             )
             .child(
@@ -143,6 +142,12 @@ impl RenderOnce for Calendar {
         let ko = ["일", "월", "화", "수", "목", "금", "토"];
         let en = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
         let ar = ["ح", "ن", "ث", "ر", "خ", "ج", "س"];
+        let es = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
+        let fr = ["Di", "Lu", "Ma", "Me", "Je", "Ve", "Sa"];
+        let ja = ["日", "月", "火", "水", "木", "金", "土"];
+        let trw = ["Pa", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
+        let vi = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+        let zt = ["日", "一", "二", "三", "四", "五", "六"];
         let mut grid =
             div()
                 .mt(px(16.))
@@ -162,6 +167,12 @@ impl RenderOnce for Calendar {
                             crate::settings::Lang::Ko => ko[(i + shift) % 7],
                             crate::settings::Lang::En => en[(i + shift) % 7],
                             crate::settings::Lang::Ar => ar[(i + shift) % 7],
+                            crate::settings::Lang::Es => es[(i + shift) % 7],
+                            crate::settings::Lang::Fr => fr[(i + shift) % 7],
+                            crate::settings::Lang::Ja => ja[(i + shift) % 7],
+                            crate::settings::Lang::Tr => trw[(i + shift) % 7],
+                            crate::settings::Lang::Vi => vi[(i + shift) % 7],
+                            crate::settings::Lang::ZhTw => zt[(i + shift) % 7],
                         })
                 })));
         for w in 0..6 {
@@ -217,6 +228,31 @@ impl RenderOnce for Calendar {
             .flex_col()
             .child(caption)
             .child(grid)
+    }
+}
+
+const MONTHS_ZH: [&str; 12] = [
+    "一月",
+    "二月",
+    "三月",
+    "四月",
+    "五月",
+    "六月",
+    "七月",
+    "八月",
+    "九月",
+    "十月",
+    "十一月",
+    "十二月",
+];
+
+/// The month name and weekday letters the interface language uses.
+fn month_name_local(lang: crate::settings::Lang, m: u32) -> &'static str {
+    let i = (m.clamp(1, 12) - 1) as usize;
+    match lang {
+        crate::settings::Lang::En => month_name(m),
+        crate::settings::Lang::Ar => month_name_ar(m),
+        _ => crate::settings::tr(MONTHS_ZH[i], ""),
     }
 }
 
