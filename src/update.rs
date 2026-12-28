@@ -2131,10 +2131,7 @@ fn start_installer(new: &Path) -> Result<(), String> {
         .into());
     }
     // The folder must take the new bundle (a standard user cannot write to /Applications).
-    let probe = parent.join(format!(
-        ".atonacht-update-{}",
-        fdl_core::vfs::process_id()
-    ));
+    let probe = parent.join(format!(".atonacht-update-{}", fdl_core::vfs::process_id()));
     if let Err(e) = std::fs::create_dir(&probe) {
         // Opened straight from the mounted .dmg (/Volumes/…, a read-only volume).
         if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem {
@@ -2147,10 +2144,7 @@ fn start_installer(new: &Path) -> Result<(), String> {
         ));
     }
     let _ = std::fs::remove_dir(&probe);
-    let old = parent.join(format!(
-        ".atonacht-old-{}.app",
-        fdl_core::vfs::process_id()
-    ));
+    let old = parent.join(format!(".atonacht-old-{}.app", fdl_core::vfs::process_id()));
     let env = relaunch_args();
     Command::new("/bin/sh")
         .arg("-c")

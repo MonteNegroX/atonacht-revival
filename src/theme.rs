@@ -47,6 +47,11 @@ pub(crate) fn windows_build() -> Option<u32> {
         .ok()
 }
 
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn windows_build() -> Option<u32> {
+    None
+}
+
 pub fn window_background() -> WindowBackgroundAppearance {
     // An add-on follows rustyfiles' look.json (addon_look): the window material is the file's,
     // and HyperGlass starts as Acrylic until the glass engine reports it is up.
@@ -59,7 +64,10 @@ pub fn window_background() -> WindowBackgroundAppearance {
             // HyperGlass is drawn behind the window by `addon_glass`; until the engine has
             // drawn, the window has Mica (rustyfiles opens glass windows so), or Acrylic
             // where Mica does not exist.
-            Glass if crate::theme::windows_build().unwrap_or(0) >= crate::addon_look::MATERIALS_BUILD => {
+            Glass
+                if crate::theme::windows_build().unwrap_or(0)
+                    >= crate::addon_look::MATERIALS_BUILD =>
+            {
                 WindowBackgroundAppearance::MicaBackdrop
             }
             Glass => WindowBackgroundAppearance::Blurred,

@@ -1890,11 +1890,9 @@ impl Store {
         if atonacht.fs_is_dir() {
             return atonacht;
         }
-        for name in [MID_DEFAULT_NAME] {
-            let old = docs.join(name);
-            if old.fs_is_dir() {
-                return old;
-            }
+        let old = docs.join(MID_DEFAULT_NAME);
+        if old.fs_is_dir() {
+            return old;
         }
         atonacht
     }

@@ -76,11 +76,9 @@ pub fn cloud_kept(folder: &Path, synced: bool) -> bool {
 
 /// The repository kept outside a cloud-synced folder.
 pub fn external_dir(library_id: &str) -> PathBuf {
-    crate::app_dirs::app_folder(
-        &dirs::data_local_dir().unwrap_or_else(crate::vfs::temp_dir),
-    )
-    .join("git")
-    .join(format!("{library_id}.git"))
+    crate::app_dirs::app_folder(&dirs::data_local_dir().unwrap_or_else(crate::vfs::temp_dir))
+        .join("git")
+        .join(format!("{library_id}.git"))
 }
 
 /// Where `folder`'s history is, if it has one yet: the user's repository at or

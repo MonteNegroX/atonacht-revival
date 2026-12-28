@@ -108,7 +108,10 @@ mod board {
             "item-b",
             vec![rect("r2", 0., 0., 10., 10.), rect("r3", 20., 0., 10., 10.)],
         );
-        let s = serialize_library_as_json(&[a.clone(), b.clone()], "https://github.com/pham-noah/atonacht-revival");
+        let s = serialize_library_as_json(
+            &[a.clone(), b.clone()],
+            "https://github.com/pham-noah/atonacht-revival",
+        );
         let v: serde_json::Value = serde_json::from_str(&s).unwrap();
         assert_eq!(
             (
@@ -116,7 +119,11 @@ mod board {
                 v["version"].as_i64(),
                 v["source"].as_str()
             ),
-            (Some("excalidrawlib"), Some(2), Some("https://github.com/pham-noah/atonacht-revival"))
+            (
+                Some("excalidrawlib"),
+                Some(2),
+                Some("https://github.com/pham-noah/atonacht-revival")
+            )
         );
         assert!(s.starts_with("{\n  \"type\": \"excalidrawlib\",\n  \"version\": 2,"));
         let back = parse_library_json(&s, LibraryStatus::Unpublished).unwrap();
@@ -142,7 +149,10 @@ mod board {
         let s2 = serialize_library_as_json(&back, "https://github.com/pham-noah/atonacht-revival");
         let again = parse_library_json(&s2, LibraryStatus::Unpublished).unwrap();
         assert_eq!(again, back);
-        assert_eq!(serialize_library_as_json(&again, "https://github.com/pham-noah/atonacht-revival"), s2);
+        assert_eq!(
+            serialize_library_as_json(&again, "https://github.com/pham-noah/atonacht-revival"),
+            s2
+        );
         // v2 with v1-style bare arrays
         let mixed = r#"{"type":"excalidrawlib","version":2,"libraryItems":[[{"type":"ellipse","id":"e","x":0,"y":0,"width":5,"height":5}]]}"#;
         let m = parse_library_json(mixed, LibraryStatus::Unpublished).unwrap();

@@ -47,8 +47,7 @@ struct Logger;
 
 impl log::Log for Logger {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.level() <= log::Level::Warn
-            || m.target().starts_with("atonacht")
+        m.level() <= log::Level::Warn || m.target().starts_with("atonacht")
     }
     fn log(&self, r: &log::Record) {
         // fonts::resolves asks on purpose for a family no system has; GPUI's warning of it is noise.

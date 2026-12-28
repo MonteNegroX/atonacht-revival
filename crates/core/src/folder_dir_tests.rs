@@ -113,10 +113,7 @@ fn gitignore_keeps_the_persons_rules() {
     assert_eq!(gitignore(old), format!("a\n{block}b\n"));
     assert_eq!(gitignore(&gitignore(old)), gitignore(old));
     // An end marker gone: the part ran to the end.
-    assert_eq!(
-        gitignore("a\n# >>> Atonacht\nold\n"),
-        format!("a\n{block}")
-    );
+    assert_eq!(gitignore("a\n# >>> Atonacht\nold\n"), format!("a\n{block}"));
 }
 
 #[test]

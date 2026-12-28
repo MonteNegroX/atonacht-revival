@@ -391,7 +391,10 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn links_say_what_they_open() {
-        assert_eq!(kind("https://github.com/pham-noah/atonacht-revival"), Kind::Web);
+        assert_eq!(
+            kind("https://github.com/pham-noah/atonacht-revival"),
+            Kind::Web
+        );
         assert_eq!(kind("mailto:a@b.co"), Kind::Web);
         assert_eq!(
             kind("file:///Users/a/%E6%8A%A5%E5%91%8A%20v2.pdf"),

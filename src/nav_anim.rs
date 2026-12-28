@@ -18,6 +18,8 @@ pub enum NavTransition {
 }
 
 impl NavTransition {
+    /// Every transition, for the tests that walk them.
+    #[cfg(test)]
     pub const ALL: [NavTransition; 4] = [
         NavTransition::BottomToTop,
         NavTransition::TopToBottom,
@@ -32,8 +34,12 @@ impl NavTransition {
         }
     }
 
+    #[cfg(test)]
     pub const fn is_horizontal(self) -> bool {
-        matches!(self, NavTransition::RightToLeft | NavTransition::LeftToRight)
+        matches!(
+            self,
+            NavTransition::RightToLeft | NavTransition::LeftToRight
+        )
     }
 }
 
@@ -267,7 +273,10 @@ mod tests {
             PageAnimPref::parse("rtl").resolve(Some(NavTransition::BottomToTop)),
             Some(NavTransition::RightToLeft)
         );
-        assert_eq!(PageAnimPref::parse("").resolve(Some(NavTransition::BottomToTop)), None);
+        assert_eq!(
+            PageAnimPref::parse("").resolve(Some(NavTransition::BottomToTop)),
+            None
+        );
         assert_eq!(PageAnimPref::parse("nonsense"), PageAnimPref::Off);
         for pref in [
             PageAnimPref::Off,
