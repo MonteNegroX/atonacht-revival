@@ -1327,7 +1327,7 @@ pub fn rows(cx: &App) -> Vec<(String, String, String)> {
         // board's are a group of their own.
         if rows
             .iter()
-            .any(|(g2, id, t, _)| id == name || (*g2 == g && t == &title))
+            .any(|(g2, id, t, _)| id == name || (*g2 == g && t.as_str() == title))
         {
             continue;
         }
