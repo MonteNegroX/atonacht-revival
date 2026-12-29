@@ -1591,7 +1591,7 @@ impl Workspace {
         let doc = self.note_or(&m.id);
         // iOS offers no 新建子文档: child pages are kept low-key, for Feishu's documents (#357)
         let child = !m.batch && !cfg!(mobile) && self.takes_children(&m.id);
-        let Some((pinned, _kind, _markdown, _html)) = self
+        let Some((pinned, kind, _markdown, _html)) = self
             .entries
             .iter()
             .find(|e| e.id == doc)
@@ -1599,6 +1599,8 @@ impl Workspace {
         else {
             return vec![];
         };
+        // A 画板 file downloads as its image or its `.excalidraw`, never as Markdown.
+        let is_board = kind == crate::store::DocKind::Board;
         // 转换为 Markdown / 转换为 Atonacht 文档: documents only, not a 画板, a 数据表, a folder's 正文 or an HTML page.
         let item = |id: &'static str, ic: &'static str, label: &'static str| {
             MenuItem::new(id)
@@ -1686,6 +1688,8 @@ impl Workspace {
         );
         let tpl = doc.clone();
         let pdf = doc.clone();
+        let board_img = doc.clone();
+        let board_sc = doc.clone();
         let new_window = doc.clone();
         let zip_dir = doc.clone();
         let sub_doc = m.id.clone();
@@ -1938,9 +1942,27 @@ impl Workspace {
                                     }),
                                 ))
                             })
-                            .child(crate::docmenu::sub_item("rm-md", "Markdown").on_click(
-                                cx.listener(move |w, _, _, cx| w.open_export_md(&dl, cx)),
-                            )),
+                            // A 画板 file has no Markdown: its picture and its `.excalidraw`, as the
+                            // board's own menu offers them.
+                            .when(!is_board, |d| {
+                                d.child(crate::docmenu::sub_item("rm-md", "Markdown").on_click(
+                                    cx.listener(move |w, _, _, cx| w.open_export_md(&dl, cx)),
+                                ))
+                            })
+                            .when(is_board, |d| {
+                                d.child(
+                                    crate::docmenu::sub_item("rm-board-image", "PNG / SVG…")
+                                        .on_click(cx.listener(move |w, _, window, cx| {
+                                            w.export_board_file(&board_img, false, window, cx)
+                                        })),
+                                )
+                                .child(
+                                    crate::docmenu::sub_item("rm-board-scene", "Excalidraw")
+                                        .on_click(cx.listener(move |w, _, window, cx| {
+                                            w.export_board_file(&board_sc, true, window, cx)
+                                        })),
+                                )
+                            }),
                     ),
                 )
                 .with_priority(2)

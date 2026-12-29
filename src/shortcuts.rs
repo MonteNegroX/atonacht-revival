@@ -606,6 +606,73 @@ mod tests {
         assert_ne!(fmt, comment);
         assert_ne!(cmp, comment);
     }
+    /// The board's actions get a 画布 group of their own (titles repeat the editor's: Copy, Delete
+    /// …), and a button caption written with its default finds the key the user set instead.
+    #[core::prelude::v1::test]
+    fn board_actions_have_a_group_and_their_menu_captions_follow_the_key() {
+        use super::{
+            BOARD_GROUP, BOARD_HINTS, CUSTOM, Shortcuts, board_hints, board_key_text, info,
+        };
+        use crate::board::keys::{CopyAsPng, ExportImage};
+        assert_eq!(info("board::ExportImage").map(|i| i.0), Some(BOARD_GROUP));
+        assert_eq!(info("board::Copy").map(|i| i.0), Some(BOARD_GROUP));
+        assert_eq!(info("editor::Copy").map(|i| i.0), Some(2));
+        #[cfg(target_os = "macos")]
+        let base = vec![
+            KeyBinding::new("cmd-shift-e", ExportImage, Some("Board")),
+            KeyBinding::new("shift-alt-c", CopyAsPng, Some("Board")),
+        ];
+        #[cfg(not(target_os = "macos"))]
+        let base = vec![
+            KeyBinding::new("ctrl-shift-e", ExportImage, Some("Board")),
+            KeyBinding::new("shift-alt-c", CopyAsPng, Some("Board")),
+        ];
+        let s = Shortcuts {
+            base,
+            custom: BTreeMap::new(),
+        };
+        let hints = board_hints(&s);
+        assert!(
+            hints
+                .iter()
+                .any(|(t, id)| t == "CtrlOrCmd+Shift+E" && *id == "board::ExportImage")
+        );
+        assert!(
+            hints
+                .iter()
+                .any(|(t, id)| t == "Shift+Alt+C" && *id == "board::CopyAsPng")
+        );
+        *BOARD_HINTS.lock().unwrap() = hints;
+        // Left at its default: no override (the boards' menus show their own caption).
+        CUSTOM.write().unwrap().clear();
+        assert_eq!(board_key_text("CtrlOrCmd+Shift+E"), None);
+        // Changed: the user's key; turned off: nothing to show.
+        CUSTOM
+            .write()
+            .unwrap()
+            .insert("board::ExportImage".into(), {
+                if cfg!(target_os = "macos") {
+                    "cmd-alt-e".into()
+                } else {
+                    "ctrl-alt-e".to_string()
+                }
+            });
+        assert_eq!(
+            board_key_text("CtrlOrCmd+Shift+E").as_deref(),
+            Some(if cfg!(target_os = "macos") {
+                "Cmd+Option+E"
+            } else {
+                "Ctrl+Alt+E"
+            })
+        );
+        CUSTOM
+            .write()
+            .unwrap()
+            .insert("board::ExportImage".into(), String::new());
+        assert_eq!(board_key_text("CtrlOrCmd+Shift+E").as_deref(), Some(""));
+        CUSTOM.write().unwrap().clear();
+        BOARD_HINTS.lock().unwrap().clear();
+    }
 }
 /// Mac key notation (⌘ ⌥ ⇧ ⌃, "⌘ + Shift + 7") as Windows writes it, the way
 /// `pc_binding` maps the keys: ⌘ is Ctrl, ⌘ ⌃ C (inline code) is
@@ -819,9 +886,146 @@ pub fn hint(action: &str, default: &'static str) -> &'static str {
     leaked
 }
 
+/// The board's default keys as its own menus write them (`CtrlOrCmd+Shift+E`), with the `board::`
+/// action each one belongs to (`board_hints`).
+static BOARD_HINTS: std::sync::Mutex<Vec<(String, &'static str)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// A key stroke as the board's menus write it, for matching their captions: the platform's
+/// primary modifier (⌘, or Ctrl on a PC where `pc_binding` turned it into Ctrl) is CtrlOrCmd.
+fn board_notation(k: &impl AsKeystroke) -> String {
+    let k = k.as_keystroke();
+    let m = k.modifiers;
+    let (primary, shift, alt, extra) = if mac() {
+        (m.platform, m.shift, m.alt, m.control)
+    } else {
+        (m.control, m.shift, m.alt, m.platform)
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if primary {
+        parts.push("CtrlOrCmd".into());
+    }
+    if shift {
+        parts.push("Shift".into());
+    }
+    if alt {
+        parts.push("Alt".into());
+    }
+    if extra {
+        parts.push(if mac() { "Control" } else { "Win" }.into());
+    }
+    parts.push(match k.key.as_str() {
+        "space" => "Space".into(),
+        "enter" => "Enter".into(),
+        "escape" => "Esc".into(),
+        "tab" => "Tab".into(),
+        "backspace" => "Backspace".into(),
+        "delete" => "Delete".into(),
+        "up" => "↑".into(),
+        "down" => "↓".into(),
+        "left" => "←".into(),
+        "right" => "→".into(),
+        key if key.chars().count() == 1 => key.to_uppercase(),
+        key => {
+            let mut c = key.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        }
+    });
+    parts.join("+")
+}
+
+/// (menu caption, board:: action) for every key the board's base bindings hold: the default
+/// each action had, so a menu caption given that default can look up the user's key.
+fn board_hints(s: &Shortcuts) -> Vec<(String, &'static str)> {
+    let mut out: Vec<(String, &'static str)> = Vec::new();
+    for b in &s.base {
+        let name = b.action().name();
+        if !name.starts_with("board::") {
+            continue;
+        }
+        let n = b
+            .keystrokes()
+            .iter()
+            .map(board_notation)
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !out.iter().any(|(t, _)| *t == n) {
+            out.push((n, name));
+        }
+    }
+    out
+}
+
+/// A key the user bound to a board action, in the board menus' notation (`Ctrl+Shift+E`,
+/// `Cmd+Option+C` on a Mac; multi-stroke sequences parted by a space).
+fn board_key_display(key: &str) -> String {
+    let md = mac();
+    key.split(' ')
+        .filter(|s| !s.is_empty())
+        .map(|stroke| {
+            let Ok(k) = parse_key(stroke) else {
+                return stroke.to_string();
+            };
+            let m = k.modifiers;
+            let mut parts: Vec<String> = Vec::new();
+            if m.platform {
+                parts.push(if md { "Cmd" } else { "Win" }.into());
+            }
+            if m.control {
+                parts.push("Ctrl".into());
+            }
+            if m.alt {
+                parts.push(if md { "Option" } else { "Alt" }.into());
+            }
+            if m.shift {
+                parts.push("Shift".into());
+            }
+            parts.push(match k.key.as_str() {
+                "space" => "Space".into(),
+                "enter" => "Enter".into(),
+                "escape" => "Esc".into(),
+                "tab" => "Tab".into(),
+                "backspace" => "Backspace".into(),
+                "delete" => "Delete".into(),
+                "up" => "↑".into(),
+                "down" => "↓".into(),
+                "left" => "←".into(),
+                "right" => "→".into(),
+                key if key.chars().count() == 1 => key.to_uppercase(),
+                key => {
+                    let mut c = key.chars();
+                    c.next()
+                        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                        .unwrap_or_default()
+                }
+            });
+            parts.join("+")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A board menu's key caption whose default is written `default` (`CtrlOrCmd+Shift+E`, as the
+/// board's menus write their keys): the key the user set for that action in 设置, or None when
+/// they left it at the default. A shortcut they turned off reads "".
+pub fn board_key_text(default: &str) -> Option<String> {
+    let action = {
+        let hints = BOARD_HINTS.lock().unwrap();
+        hints
+            .iter()
+            .find(|(t, _)| t == default)
+            .map(|(_, id)| *id)?
+    };
+    let custom = CUSTOM.read().unwrap();
+    custom.get(action).map(|key| board_key_display(key))
+}
+
 pub fn rebuild(cx: &mut App) {
     *CUSTOM.write().unwrap() = cx.global::<Shortcuts>().custom.clone();
     let s = cx.global::<Shortcuts>();
+    *BOARD_HINTS.lock().unwrap() = board_hints(s);
     let bindings: Vec<_> = s
         .base
         .iter()
@@ -842,16 +1046,24 @@ pub fn rebuild(cx: &mut App) {
 }
 
 /// Settings groups, in order.
-const GROUPS: [(&str, &str); 5] = [
+const GROUPS: [(&str, &str); 6] = [
     ("应用与窗口", "App & windows"),
     ("文档", "Documents"),
     ("编辑", "Editing"),
     ("文字样式", "Text styles"),
     ("段落与块", "Paragraphs & blocks"),
+    ("画布", "Board"),
 ];
+/// The 画布 group's index in `GROUPS`.
+const BOARD_GROUP: usize = 5;
 
 /// (group, 中文, English) of the actions shown in Settings.
 fn info(name: &str) -> Option<(usize, &'static str, &'static str)> {
+    // The board's own actions share names with the editor's (Copy, Delete …): they are listed
+    // by their namespace, in the 画布 group.
+    if let Some(action) = name.strip_prefix("board::") {
+        return board_info(action);
+    }
     Some(match name.rsplit("::").next().unwrap_or(name) {
         "NewDoc" => (0, "新建文档", "New document"),
         "QuickNew" => (0, "新建笔记窗口", "New note window"),
@@ -961,6 +1173,76 @@ fn info(name: &str) -> Option<(usize, &'static str, &'static str)> {
         _ => return None,
     })
 }
+
+/// (group, 中文, English) of the board's (画布) keyboard actions, by name after `board::`: the
+/// ones the board's own help dialog lists, plus the other shortcuts its keys bind.
+fn board_info(action: &str) -> Option<(usize, &'static str, &'static str)> {
+    Some(match action {
+        "Escape" => (BOARD_GROUP, "退出画板", "Exit board"),
+        "Enter" => (BOARD_GROUP, "添加或编辑文本", "Edit text / add label"),
+        "Undo" => (BOARD_GROUP, "撤销", "Undo"),
+        "Redo" => (BOARD_GROUP, "重做", "Redo"),
+        "SelectAll" => (BOARD_GROUP, "全部选中", "Select all"),
+        "Delete" => (BOARD_GROUP, "删除", "Delete"),
+        "Duplicate" => (BOARD_GROUP, "创建副本", "Duplicate"),
+        "Copy" => (BOARD_GROUP, "拷贝", "Copy"),
+        "Cut" => (BOARD_GROUP, "剪切", "Cut"),
+        "Paste" => (BOARD_GROUP, "粘贴", "Paste"),
+        "PastePlain" => (BOARD_GROUP, "粘贴为纯文本", "Paste as plaintext"),
+        "CopyStyles" => (BOARD_GROUP, "拷贝样式", "Copy styles"),
+        "PasteStyles" => (BOARD_GROUP, "粘贴样式", "Paste styles"),
+        "Group" => (BOARD_GROUP, "编组", "Group selection"),
+        "Ungroup" => (BOARD_GROUP, "解除编组", "Ungroup selection"),
+        "BringForward" => (BOARD_GROUP, "上移一层", "Bring forward"),
+        "SendBackward" => (BOARD_GROUP, "下移一层", "Send backward"),
+        "BringToFront" => (BOARD_GROUP, "置于顶层", "Bring to front"),
+        "SendToBack" => (BOARD_GROUP, "置于底层", "Send to back"),
+        "FlipH" => (BOARD_GROUP, "水平翻转", "Flip horizontal"),
+        "FlipV" => (BOARD_GROUP, "垂直翻转", "Flip vertical"),
+        "ToggleLock" => (BOARD_GROUP, "锁定/解锁", "Lock/unlock selection"),
+        "ToggleGrid" => (BOARD_GROUP, "切换网格显示", "Toggle grid"),
+        "ToggleSnap" => (BOARD_GROUP, "吸附至对象", "Snap to objects"),
+        "ZoomIn" => (BOARD_GROUP, "放大", "Zoom in"),
+        "ZoomOut" => (BOARD_GROUP, "缩小", "Zoom out"),
+        "ResetZoom" => (BOARD_GROUP, "重置缩放", "Reset zoom"),
+        "ZoomToFit" => (
+            BOARD_GROUP,
+            "缩放以适应所有元素",
+            "Zoom to fit all elements",
+        ),
+        "ZoomToSelection" => (BOARD_GROUP, "缩放到选区", "Zoom to selection"),
+        "ZoomToFitSelection" => (BOARD_GROUP, "缩放以适应选区", "Zoom to fit selection"),
+        "CopyAsPng" => (
+            BOARD_GROUP,
+            "复制为 PNG 到剪贴板",
+            "Copy to clipboard as PNG",
+        ),
+        "ExportImage" => (BOARD_GROUP, "导出图片", "Export image"),
+        "SaveToDisk" => (BOARD_GROUP, "另存为", "Save to..."),
+        "DistributeH" => (BOARD_GROUP, "水平分布", "Distribute horizontally"),
+        "DistributeV" => (BOARD_GROUP, "垂直分布", "Distribute vertically"),
+        "PageUp" => (BOARD_GROUP, "向上翻页", "Page up"),
+        "PageDown" => (BOARD_GROUP, "向下翻页", "Page down"),
+        "PageLeft" => (BOARD_GROUP, "向左翻页", "Page left"),
+        "PageRight" => (BOARD_GROUP, "向右翻页", "Page right"),
+        "Help" => (BOARD_GROUP, "帮助", "Help"),
+        "AlignTop" => (BOARD_GROUP, "顶部对齐", "Align top"),
+        "AlignBottom" => (BOARD_GROUP, "底端对齐", "Align bottom"),
+        "AlignLeft" => (BOARD_GROUP, "左对齐", "Align left"),
+        "AlignRight" => (BOARD_GROUP, "右对齐", "Align right"),
+        "FontBigger" => (BOARD_GROUP, "放大字体大小", "Increase font size"),
+        "FontSmaller" => (BOARD_GROUP, "缩小字体大小", "Decrease font size"),
+        "ToggleZenMode" => (BOARD_GROUP, "禅模式", "Zen mode"),
+        "ToggleViewMode" => (BOARD_GROUP, "查看模式", "View mode"),
+        "ToggleStats" => (BOARD_GROUP, "画布与形状属性", "Canvas & Shape properties"),
+        "ToggleTheme" => (BOARD_GROUP, "切换浅色/深色主题", "Toggle light/dark theme"),
+        "Link" => (BOARD_GROUP, "添加链接", "Add link"),
+        "FindOnCanvas" => (BOARD_GROUP, "在画布上查找", "Find on canvas"),
+        "CommandPalette" => (BOARD_GROUP, "命令面板", "Command palette"),
+        _ => return None,
+    })
+}
+
 pub fn label(name: &str) -> Option<&'static str> {
     info(name).map(|(_, zh, en)| tr(zh, en))
 }
@@ -1035,17 +1317,21 @@ pub fn rows(cx: &App) -> Vec<(String, String, String)> {
     let mut names: Vec<&str> = s.base.iter().map(|b| b.action().name()).collect();
     names.sort_by_key(|n| !mine(n));
     for name in names {
-        if let Some(title) = label(name) {
-            if rows.iter().any(|(_, id, t, _)| id == name || t == title) {
-                continue;
-            }
-            rows.push((
-                info(name).unwrap().0,
-                name.into(),
-                title.into(),
-                key_of(cx, name),
-            ));
+        let Some((g, zh, en)) = info(name) else {
+            continue;
+        };
+        let title = tr(zh, en);
+        // One row per action in its group: the text fields (`input::`) and the board bind their
+        // own 复制, 全选… under the same titles as the editor's, so a title already listed in the
+        // same group is skipped (theirs first, whatever order the keymap holds them in); the
+        // board's are a group of their own.
+        if rows
+            .iter()
+            .any(|(g2, id, t, _)| id == name || (*g2 == g && t == &title))
+        {
+            continue;
         }
+        rows.push((g, name.into(), title.into(), key_of(cx, name)));
     }
     rows.sort_by_key(|r| r.0);
     [
@@ -1186,7 +1472,9 @@ fn conflicts(s: &Shortcuts, id: &str, key: &str) -> Vec<String> {
                 .collect::<Vec<_>>()
                 .join(" ")
         });
-        let same_context = contexts.contains(&b.predicate().map(|p| p.to_string()));
+        let same_context = contexts.contains(&b.predicate().map(|p| p.to_string()))
+            // The board's bindings all overlap each other whatever their exact predicates say.
+            || (id.starts_with("board::") && name.starts_with("board::"));
         if (label(name).is_some() || same_context || is_global(id))
             && sequence(&other).is_ok_and(|other| overlaps(&parsed, &other))
         {
@@ -1198,9 +1486,12 @@ fn conflicts(s: &Shortcuts, id: &str, key: &str) -> Vec<String> {
 fn change(id: &str, key: Option<String>, cx: &mut App) -> anyhow::Result<()> {
     let s = cx.global::<Shortcuts>();
     let mut custom = s.custom.clone();
+    // A reset brings back the built-in key as it was bound: only a key the user records has to
+    // pass the recorder's rules (one modifier at the start, at most four strokes).
+    let given = key.is_some();
     let key = key.unwrap_or_else(|| default_key(s, id));
     let parsed = sequence(&key)?;
-    if !parsed.is_empty() {
+    if given && !parsed.is_empty() {
         anyhow::ensure!(
             parsed.len() <= if is_global(id) { 1 } else { 4 },
             tr(

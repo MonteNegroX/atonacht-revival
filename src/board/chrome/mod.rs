@@ -339,8 +339,12 @@ pub(crate) fn legend(t: &'static str) -> Div {
         .child(t)
 }
 
-/// The key names upstream's `getShortcutKey` writes ("Cmd+Shift+Z").
+/// The key names upstream's `getShortcutKey` writes ("Cmd+Shift+Z"). A key the user changed in
+/// 设置 for the board action that owns `s` as its default comes back as they set it.
 pub(crate) fn shortcut(s: &str) -> String {
+    if let Some(key) = crate::shortcuts::board_key_text(s) {
+        return key;
+    }
     use crate::settings::tr;
     let mac = cfg!(target_os = "macos");
     s.split('+')
