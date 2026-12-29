@@ -273,6 +273,19 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The same dialog for a 画板 file's sidebar row: the board isn't open yet, so open it first.
+    pub(crate) fn export_board_file(
+        &mut self,
+        id: &str,
+        scene: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.row_menu = None;
+        self.open(id, window, cx);
+        self.board_files(scene, window, cx);
+    }
+
     pub(crate) fn close_doc_menu(&mut self, cx: &mut Context<Self>) {
         self.doc_menu = false;
         self.doc_sub = None;
