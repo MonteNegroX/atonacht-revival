@@ -17,6 +17,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/pham-noah/atonacht-revival?color=green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/status-beta-orange" alt="Beta">
   <a href="https://discord.gg/tz42eZyNtD"><img src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://rustyard.store/apps/atonacht/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
 </p>
 
 <p align="center">
